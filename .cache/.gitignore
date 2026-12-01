@@ -1,0 +1,3 @@
+# Tool caches (phpcs). The directory is in git because phpcs 4 will not create it in a fresh checkout.
+*
+!.gitignore
