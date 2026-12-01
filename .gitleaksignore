@@ -1,0 +1,4 @@
+# Throwaway passwords of the test containers (SQL Server), not secrets.
+91fe268415c82864ecbe37d5224cb8cf1299bdd1:.github/workflows/tests.yml:generic-api-key:68
+91fe268415c82864ecbe37d5224cb8cf1299bdd1:tests/Integration/SqlServerTest.php:generic-api-key:22
+91fe268415c82864ecbe37d5224cb8cf1299bdd1:tests/docker/compose.yml:generic-api-key:20
