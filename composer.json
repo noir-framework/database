@@ -94,6 +94,7 @@
         }
     },
     "suggest": {
+        "ext-pdo_mysql": "MySQL and MariaDB connections; stream() switches them to unbuffered reads",
         "rector/rector": "Run rector/set.php to move applications to the 5.0 helpers (bit masks, INET, call())"
     }
 }
