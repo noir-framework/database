@@ -4,11 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`noirapi/database` is a fork of `opis/database` 4.x: a PDO wrapper with a fluent query builder and a schema builder. It targets PHP ^8.4. The GitHub repo is `noir-framework/database`, and development happens on the `5.x` branch. Existing applications written against opis/database use it, so the **public API must stay source-compatible with opis/database**: never rename public classes, methods or parameters, because apps may use named arguments. Old `Opis\Database\*` names resolve through `opis-aliases.php`, a lazy `class_alias` that raises a silenced `E_USER_DEPRECATED`. The aliases are planned for removal in 6.0.
+`noirapi/database` is a fork of `opis/database` 4.x: a PDO wrapper with a fluent query builder and a schema builder. It targets PHP ^8.4. The GitHub repo is `noir-framework/database`, whose default branch is `master`. Pull requests target `master`; `5.x` is kept at the same commit, so fast-forward it after each merge. Existing applications written against opis/database use it, so the **public API must stay source-compatible with opis/database**: never rename public classes, methods or parameters, because apps may use named arguments. Old `Opis\Database\*` names resolve through `opis-aliases.php`, a lazy `class_alias` that raises a silenced `E_USER_DEPRECATED`. The aliases are planned for removal in 6.0.
 
 Supported dialects are MySQL, PostgreSQL, SQLite and SQL Server. Oracle, Firebird, DB2 and NuoDB were removed deliberately; `Connection` throws for those drivers. The dialects that matter most in practice are MySQL/MariaDB (`mysql:` DSNs), SQL Server through `dblib`, and SQLite (tests).
 
 The Rector rules for migrating apps are in `rector/src` (namespace `Noirapi\Database\Rector`, autoloaded for apps, analysed by every gate), with the set in `rector/set.php` and fixtures in `tests/Rector/Fixture/*.php.inc` (input, `-----`, expected output). `rector/rector` is a dev dependency.
+
+Apps migrate with two more shipped files: `bin/noirapi-database-migrate` rewrites `Opis\Database` references in code and tool configs, and `compat/phpstan-bootstrap.php` registers all aliases up front, because PHPStan cannot see the lazy ones. `rector/`, `compat/` and `bin/` are part of the installed package; `.gitattributes` keeps tests and tool configs out of it.
 
 User documentation lives in `docs/` (see `docs/README.md`). It was rewritten from the opis 4.x docs, whose source repo has no license, so it must stay our own wording rather than copied text.
 
@@ -17,7 +19,7 @@ User documentation lives in `docs/` (see `docs/README.md`). It was rewritten fro
 ```bash
 composer check                                   # all gates: phpcs, phpstan, psalm, phpmd, tests
 composer test                                    # phpunit
-vendor/bin/phpunit --testsuite SQL               # suites: SQL, Integration, Schema
+vendor/bin/phpunit --testsuite SQL               # suites: SQL, Integration, Schema, Rector
 vendor/bin/phpunit --filter testWhereIs          # single test
 composer phpstan                                 # level 10 + strict-rules, also checks tests/Types
 composer psalm                                   # level 1
@@ -27,7 +29,9 @@ php .cache/docs-bot/sql.php '$db->from("t")->...' [driver]   # print the SQL a s
 php .cache/docs-bot/fetch-opis-docs.php --out=<dir>        # re-import the original opis docs (never --force into docs/)
 ```
 
-`.cache/` is gitignored, so the two docs-bot scripts are local tools and are never committed.
+Everything in `.cache/` except its own `.gitignore` is ignored, so the two docs-bot scripts are local tools and are never committed. The directory itself must stay in git: phpcs 4 does not create it, and `composer cs` then fails in a fresh checkout.
+
+CI (`tests.yml`) runs every gate on PHP 8.4 and 8.5, and skips pushes that only touch `.md` files. `composer.lock` is not committed, so CI installs the newest allowed tool versions: a gate that fails only there can mean an outdated local `vendor/`. `secrets.yml` scans new commits with gitleaks; a false positive goes in `.gitleaksignore` with its reason.
 
 Real PostgreSQL 16, SQL Server 2022, MySQL 8.4 and MariaDB run in Docker (PHP here has no pdo_pgsql or pdo_sqlsrv, so the tests run inside a PHP 8.4 image that has them):
 
@@ -39,7 +43,8 @@ docker compose -f tests/docker/compose.yml down
 
 `tests/Integration/ServerScenarios.php` holds the shared scenarios. `PostgreSqlTest`, `SqlServerTest`, `MySql8Test` and `MySqlScenariosTest` (MariaDB) extend it, each configured by `NOIRAPI_DB_<PGSQL|SQLSRV|MYSQL8|MYSQL>_DSN/_USER/_PASSWORD`, and each skips when its driver or server is missing. CI (`.github/workflows/tests.yml`, job `integration`) runs them with service containers and `--fail-on-skipped`. Run the Docker suite before a release: its first run found four bugs that string tests had missed.
 
-`tests/Integration/MySqlTest.php` runs against a real MySQL or MariaDB server: `NOIRAPI_DB_MYSQL_DSN`, `_USER` and `_PASSWORD`, defaulting to database, user and password `test` on localhost (MariaDB 10.11 on this machine). It skips when the server is unreachable, and it creates and drops only `t_*` tables. 
+`tests/Integration/MySqlTest.php` runs against a real MySQL or MariaDB server: `NOIRAPI_DB_MYSQL_DSN`, `_USER` and `_PASSWORD`, defaulting to database, user and password `test` on localhost (MariaDB 10.11 on this machine). It skips when the server is unreachable, and it creates and drops only `t_*` tables.
+
 Every gate must stay at zero, with no baseline files. If PHPMD reports results that don't match the code, the user-level PDepend cache (`~/.pdepend`) is stale. Run it with `HOME=<tmpdir>` instead of deleting the cache.
 
 ## Architecture
@@ -82,7 +87,7 @@ Dialect helpers that a database cannot express call `unsupportedFunction()` (a `
 ## Tests
 
 - **SQL** (`tests/SQL`): `tests/Connection.php` is a fake connection that records the last SQL, with parameters inlined, instead of executing it. Tests wrap a chain in `$this->sql(fn () => ...)` and compare the string. The driver is `''`, so the generic compiler and `"double-quoted"` identifiers apply. The per-dialect tests (`FunctionsTest`, `JsonTest`, `UpsertTest`, `BitsTest`) build a fake connection per driver with a private `compile($driver, fn)` helper and data providers.
-- **Schema** (`tests/Schema`): all cases are in `BaseClass`; each dialect subclass only sets `$schema_name`. Expected SQL comes from `tests/data/schema/<dialect>.yaml`, keyed by test method name. A missing key skips the test rather than failing it.
+- **Schema** (`tests/Schema`): all cases are in `BaseClass`; each dialect subclass only sets `$schema_name`. Expected SQL comes from `tests/data/schema/<dialect>.yaml`, keyed by test method name. A missing key skips the test rather than failing it. Only MySQL and SQL Server have such a subclass; PostgreSQL and SQLite DDL is covered by the integration tests alone.
 - **Integration** (`tests/Integration`): `SqliteTest` uses real in-memory SQLite, and `MySqlTest` uses a real MySQL or MariaDB server (see Commands). New features that compile differently per dialect should be exercised in both.
 - `tests/Types/fluent.php` is analysed by PHPStan only and never executed.
 
