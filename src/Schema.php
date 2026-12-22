@@ -175,16 +175,18 @@ class Schema
      */
     public function getColumns(string $table, bool $clear = false, bool $names = true): array|false
     {
+        $key = strtolower($table);
         if ($clear) {
-            unset($this->columns[$table]);
+            unset($this->columns[$key]);
         }
 
-        if (!$this->hasTable($table, $clear)) {
+        $name = $this->getTables($clear)[$key] ?? null;
+        if ($name === null) {
             return false;
         }
 
-        if (!isset($this->columns[$table])) {
-            $sql = $this->connection->schemaCompiler()->getColumns($this->getCurrentDatabase(), $table);
+        if (!isset($this->columns[$key])) {
+            $sql = $this->connection->schemaCompiler()->getColumns($this->getCurrentDatabase(), $name);
             $rows = $this->connection->query($sql['sql'], $sql['params'])->fetchAssoc()->all();
 
             $columns = [];
@@ -194,10 +196,10 @@ class Schema
                 }
             }
 
-            $this->columns[$table] = $columns;
+            $this->columns[$key] = $columns;
         }
 
-        return $names ? array_keys($this->columns[$table]) : $this->columns[$table];
+        return $names ? array_keys($this->columns[$key]) : $this->columns[$key];
     }
 
     /**

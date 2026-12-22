@@ -306,6 +306,137 @@ class BaseClass extends TestCase
         $this->execTest(__FUNCTION__, $result);
     }
 
+    public function testTableOptions(): void
+    {
+        $result = $this->schema->create('foo', function (CreateTable $table): void {
+            $table->engine('innodb');
+            $table->boolean('a')->notNull()->defaultValue(false);
+            $table->boolean('b')->defaultValue(true);
+            $table->timestamps();
+            $table->softDelete();
+            $table->foreign('a')->references('bar', 'a')->onDelete('restrict');
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testAlterTableAddTypes(): void
+    {
+        $result = $this->schema->alter('foo', function (AlterTable $table): void {
+            $table->integer('a')->unsigned()->notNull()->defaultValue(1);
+            $table->float('b');
+            $table->double('c');
+            $table->decimal('d', 4, 2);
+            $table->boolean('e')->defaultValue(true);
+            $table->string('f', 32);
+            $table->fixed('g', 2);
+            $table->date('h');
+            $table->dateTime('i');
+            $table->timestamp('j');
+            $table->time('k');
+            $table->binary('l');
+            $table->text('m');
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testAlterTableModifyTypes(): void
+    {
+        $result = $this->schema->alter('foo', function (AlterTable $table): void {
+            $table->toInteger('a')->size('big')->notNull();
+            $table->toFloat('b');
+            $table->toDouble('c');
+            $table->toDecimal('d', 4, 2);
+            $table->toBoolean('e')->defaultValue(true);
+            $table->toString('f', 32);
+            $table->toFixed('g', 2);
+            $table->toDate('h');
+            $table->toDateTime('i');
+            $table->toTimestamp('j');
+            $table->toTime('k');
+            $table->toBinary('l');
+            $table->toText('m');
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testAlterTableAddKeys(): void
+    {
+        $result = $this->schema->alter('foo', function (AlterTable $table): void {
+            $table->primary('a');
+            $table->primary(['a', 'b'], 'pk');
+            $table->unique('c');
+            $table->index(['c', 'd']);
+            $table->foreign('e')->references('bar', 'id')->onDelete('cascade')->onUpdate('restrict');
+            $table->foreign(['e', 'f'], 'fk')->references('bar', 'x', 'y');
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testAlterTableDropKeys(): void
+    {
+        $result = $this->schema->alter('foo', function (AlterTable $table): void {
+            $table->dropPrimary('pk');
+            $table->dropUnique('uk');
+            $table->dropIndex('ik');
+            $table->dropForeign('fk');
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testAlterTableDefaults(): void
+    {
+        $result = $this->schema->alter('foo', function (AlterTable $table): void {
+            $table->setDefaultValue('a', "it's");
+            $table->setDefaultValue('b', true);
+            $table->dropDefaultValue('a');
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testAlterTableAutoincrement(): void
+    {
+        $result = $this->schema->alter('foo', function (AlterTable $table): void {
+            $table->integer('a')->autoincrement();
+        });
+
+        $this->execTest(__FUNCTION__, $result);
+    }
+
+    public function testRenameTable(): void
+    {
+        $this->execTest(__FUNCTION__, $this->schema->renameTable('foo', 'bar'));
+    }
+
+    public function testTruncate(): void
+    {
+        $this->execTest(__FUNCTION__, $this->schema->truncate('foo'));
+    }
+
+    public function testDrop(): void
+    {
+        $this->execTest(__FUNCTION__, $this->schema->drop('foo'));
+    }
+
+    public function testColumnDetails(): void
+    {
+        $table = new CreateTable('foo');
+        $column = $table->integer('a')->autoincrement()->description('The key');
+        $this->assertSame([$table, $column], [$column->getTable(), $table->getAutoincrement()]);
+        $this->assertSame('The key', $column->getDescription());
+        $this->assertSame(['autoincrement' => true, 'description' => 'The key'], $column->getProperties());
+        $this->assertSame([true, false], [$column->has('description'), $column->has('length')]);
+        $this->assertSame('text', $column->setType('text')->getType());
+
+        $alter = new AlterTable('foo');
+        $this->assertSame($alter, $alter->integer('b')->getTable());
+    }
+
     private function execTest(string $test, string $result): void
     {
         $expected = static::$data[$test] ?? null;

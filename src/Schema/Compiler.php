@@ -477,13 +477,23 @@ class Compiler
             $cmd = 'CONSTRAINT ' . $this->wrap($name) . ' FOREIGN KEY (' . $this->wrapArray($key->getColumns()) . ') ';
             $cmd .= 'REFERENCES ' . $this->wrap($key->getReferencedTable())
                 . ' (' . $this->wrapArray($key->getReferencedColumns()) . ')';
-            foreach ($key->getActions() as $actionName => $action) {
-                $cmd .= ' ' . $actionName . ' ' . $action;
-            }
-            $sql[] = $cmd;
+            $sql[] = $cmd . $this->handleForeignKeyActions($key);
         }
 
         return ",\n" . implode(",\n", $sql);
+    }
+
+    /**
+     * [ON DELETE action] [ON UPDATE action]
+     */
+    protected function handleForeignKeyActions(ForeignKey $key): string
+    {
+        $sql = '';
+        foreach ($key->getActions() as $clause => $action) {
+            $sql .= ' ' . $clause . ' ' . $action;
+        }
+
+        return $sql;
     }
 
     protected function handleEngine(CreateTable $schema): string
@@ -587,7 +597,7 @@ class Compiler
         return $this->alterTable($table) . ' ADD CONSTRAINT ' . $this->wrap($command->name)
             . ' FOREIGN KEY (' . $this->wrapArray($key->getColumns()) . ') '
             . 'REFERENCES ' . $this->wrap($key->getReferencedTable())
-            . '(' . $this->wrapArray($key->getReferencedColumns()) . ')';
+            . '(' . $this->wrapArray($key->getReferencedColumns()) . ')' . $this->handleForeignKeyActions($key);
     }
 
     protected function handleSetDefaultValue(AlterTable $table, AlterCommand $command): string

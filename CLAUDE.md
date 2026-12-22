@@ -71,6 +71,8 @@ Generated SQL must stay byte-identical to opis/database for anything opis could 
 
 Add a new exception only if the old output was broken, and record it there.
 
+The later rows of that table (HAVING order, `alter()` on PostgreSQL and SQL Server, `offset()` alone, `round()` / `format()`) came from running every builder method on the real servers.
+
 Dialect helpers that a database cannot express call `unsupportedFunction()` (a `LogicException`) instead of emitting invalid SQL. INET6_* is MySQL/MariaDB only, and JSON containment of arrays or objects is unsupported on SQLite and SQL Server.
 
 **Pieces that are easy to get wrong:**
@@ -87,7 +89,7 @@ Dialect helpers that a database cannot express call `unsupportedFunction()` (a `
 ## Tests
 
 - **SQL** (`tests/SQL`): `tests/Connection.php` is a fake connection that records the last SQL, with parameters inlined, instead of executing it. Tests wrap a chain in `$this->sql(fn () => ...)` and compare the string. The driver is `''`, so the generic compiler and `"double-quoted"` identifiers apply. The per-dialect tests (`FunctionsTest`, `JsonTest`, `UpsertTest`, `BitsTest`) build a fake connection per driver with a private `compile($driver, fn)` helper and data providers.
-- **Schema** (`tests/Schema`): all cases are in `BaseClass`; each dialect subclass only sets `$schema_name`. Expected SQL comes from `tests/data/schema/<dialect>.yaml`, keyed by test method name. A missing key skips the test rather than failing it. Only MySQL and SQL Server have such a subclass; PostgreSQL and SQLite DDL is covered by the integration tests alone.
+- **Schema** (`tests/Schema`): all cases are in `BaseClass`; each dialect subclass only sets `$schema_name`. Expected SQL comes from `tests/data/schema/<dialect>.yaml`, keyed by test method name. A missing key skips the test rather than failing it. SQLite has no entries for the ALTERs it cannot express.
 - **Integration** (`tests/Integration`): `SqliteTest` uses real in-memory SQLite, and `MySqlTest` uses a real MySQL or MariaDB server (see Commands). New features that compile differently per dialect should be exercised in both.
 - `tests/Types/fluent.php` is analysed by PHPStan only and never executed.
 

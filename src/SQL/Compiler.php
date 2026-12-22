@@ -116,10 +116,9 @@ class Compiler
         $sql .= $this->handleJoins($select->getJoins());
         $sql .= $this->handleWheres($select->getWheres());
         $sql .= $this->handleGroupings($select->getGroupBy());
-        $sql .= $this->handleOrderings($select->getOrder());
         $sql .= $this->handleHavings($select->getHaving());
-        $sql .= $this->handleLimit($select->getLimit());
-        $sql .= $this->handleOffset($select->getOffset());
+        $sql .= $this->handleOrderings($select->getOrder());
+        $sql .= $this->handlePaging($select->getLimit(), $select->getOffset());
 
         return $sql;
     }
@@ -702,6 +701,14 @@ class Compiler
         }
 
         return ' ON CONFLICT' . $target . ' DO UPDATE SET ' . implode(', ', $sql);
+    }
+
+    /**
+     * LIMIT and OFFSET; dialects that need a LIMIT before every OFFSET override this.
+     */
+    protected function handlePaging(int $limit, int $offset): string
+    {
+        return $this->handleLimit($limit) . $this->handleOffset($offset);
     }
 
     protected function handleLimit(int $limit): string

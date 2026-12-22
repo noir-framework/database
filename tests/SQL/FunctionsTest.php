@@ -22,8 +22,11 @@ namespace Noirapi\Database\Test\SQL;
 
 use LogicException;
 use Noirapi\Database\Database;
+use Noirapi\Database\SQL\ColumnExpression;
 use Noirapi\Database\SQL\Expression;
+use Noirapi\Database\SQL\HavingExpression;
 use Noirapi\Database\SQL\Interval;
+use Noirapi\Database\SQL\Select;
 use Noirapi\Database\Test\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +54,123 @@ class FunctionsTest extends TestCase
             fn (Expression $e) => $e->mid('c', 2, 3),
             fn (Expression $e) => $e->len('d'),
         ])));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function rounding(): iterable
+    {
+        yield 'generic' => ['', 'SELECT ROUND("a", 2) AS "r", NOW() AS "n" FROM "t"'];
+        yield 'mysql' => ['mysql', 'SELECT FORMAT(`a`, 2) AS `r`, NOW() AS `n` FROM `t`'];
+        yield 'pgsql' => ['pgsql', 'SELECT ROUND("a", 2) AS "r", NOW() AS "n" FROM "t"'];
+        yield 'sqlite' => ['sqlite', 'SELECT ROUND("a", 2) AS "r", datetime(\'now\') AS "n" FROM "t"'];
+        yield 'sqlsrv' => ['sqlsrv', 'SELECT ROUND([a], 2) AS [r], GETDATE() AS [n] FROM [t]'];
+    }
+
+    #[DataProvider('rounding')]
+    public function testRoundAndNow(string $driver, string $expected): void
+    {
+        $this->assertSame($expected, $this->compile($driver, fn (Database $db) => $db->from('t')
+            ->select(fn (ColumnExpression $c) => $c->round('a', 2, 'r')->now('n'))));
+    }
+
+    /**
+     * @return iterable<string, array{string, int|string, string}>
+     */
+    public static function formatting(): iterable
+    {
+        yield 'generic' => ['', 2, 'SELECT FORMAT("a", 2) FROM "t"'];
+        yield 'mysql' => ['mysql', 2, 'SELECT FORMAT(`a`, 2) FROM `t`'];
+        yield 'sqlsrv decimals' => ['sqlsrv', 2, "SELECT FORMAT([a], 'N2') FROM [t]"];
+        yield 'sqlsrv format string' => ['sqlsrv', 'yyyy', "SELECT FORMAT([a], 'yyyy') FROM [t]"];
+        yield 'pgsql format string' => ['pgsql', 'x', "SELECT FORMAT(\"a\", 'x') FROM \"t\""];
+        yield 'sqlite format string' => ['sqlite', 'x', "SELECT FORMAT(\"a\", 'x') FROM \"t\""];
+    }
+
+    #[DataProvider('formatting')]
+    public function testFormat(string $driver, int|string $format, string $expected): void
+    {
+        $this->assertSame($expected, $this->compile($driver, fn (Database $db) => $db->from('t')
+            ->select([fn (Expression $e) => $e->format('a', $format)])));
+    }
+
+    #[DataProvider('driversWithoutNumberFormat')]
+    public function testFormatWithDecimalsIsUnsupported(string $driver): void
+    {
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('FORMAT() is not supported');
+        $this->compile($driver, fn (Database $db) => $db->from('t')->select(fn (ColumnExpression $c) => $c->format('a', 2)));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function driversWithoutNumberFormat(): iterable
+    {
+        yield 'pgsql' => ['pgsql'];
+        yield 'sqlite' => ['sqlite'];
+    }
+
+    public function testColumnShortcuts(): void
+    {
+        $this->assertSame(
+            'SELECT UCASE(`a`) AS `u`, LCASE(`a`), MID(`a`, 2, 3) AS `m`, LENGTH(`a`), INET_NTOA(`ip`) FROM `t`',
+            $this->compile('mysql', fn (Database $db) => $db->from('t')->select(fn (ColumnExpression $c) => $c
+                ->ucase('a', 'u')->lcase('a')->mid('a', 2, 'm', 3)->len('a')->column(fn (Expression $e) => $e->inetNtoa('ip')))),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function havingWithOrder(): iterable
+    {
+        yield 'mysql' => ['mysql', 'SELECT `a` FROM `t` GROUP BY `a` HAVING COUNT(`id`) > 1 ORDER BY `a` ASC'];
+        yield 'pgsql' => ['pgsql', 'SELECT "a" FROM "t" GROUP BY "a" HAVING COUNT("id") > 1 ORDER BY "a" ASC'];
+        yield 'sqlite' => ['sqlite', 'SELECT "a" FROM "t" GROUP BY "a" HAVING COUNT("id") > 1 ORDER BY "a" ASC'];
+        yield 'sqlsrv' => ['sqlsrv', 'SELECT [a] FROM [t] GROUP BY [a] HAVING COUNT([id]) > 1 ORDER BY [a] ASC'];
+    }
+
+    #[DataProvider('havingWithOrder')]
+    public function testHavingComesBeforeOrderBy(string $driver, string $expected): void
+    {
+        $query = fn (Database $db): Select => $db->from('t')->groupBy('a')
+            ->having('id', fn (HavingExpression $h) => $h->count()->gt(1))->orderBy('a');
+        $this->assertSame($expected, $this->compile($driver, fn (Database $db) => $query($db)->select('a')));
+
+        if ($driver === 'sqlsrv') {
+            $top = str_replace('SELECT', 'SELECT TOP 5', $expected);
+            $this->assertSame($top, $this->compile($driver, fn (Database $db) => $query($db)->limit(5)->select('a')));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function offsetOnly(): iterable
+    {
+        yield 'mysql' => ['mysql', 'SELECT * FROM `t` LIMIT 18446744073709551615 OFFSET 5'];
+        yield 'pgsql' => ['pgsql', 'SELECT * FROM "t" OFFSET 5'];
+        yield 'sqlite' => ['sqlite', 'SELECT * FROM "t" LIMIT -1 OFFSET 5'];
+        yield 'sqlsrv' => ['sqlsrv', 'SELECT * FROM [t] ORDER BY (SELECT 0) OFFSET 5 ROWS'];
+    }
+
+    #[DataProvider('offsetOnly')]
+    public function testOffsetWithoutLimit(string $driver, string $expected): void
+    {
+        $this->assertSame($expected, $this->compile($driver, fn (Database $db) => $db->from('t')->offset(5)->select()));
+    }
+
+    public function testSqlServerPagingKeepsTheParameterOrder(): void
+    {
+        $this->assertSame(
+            'SELECT * FROM (SELECT [a] + 1, ROW_NUMBER() OVER (ORDER BY [a] * 2 ASC) AS opis_rownum FROM [t]) AS m1'
+            . ' WHERE opis_rownum BETWEEN 11 AND 15',
+            $this->compile('sqlsrv', fn (Database $db) => $db->from('t')
+                ->orderBy(fn (Expression $e) => $e->column('a')->op('*')->value(2))->limit(5)->offset(10)
+                ->select([fn (Expression $e) => $e->column('a')->op('+')->value(1)])),
+        );
     }
 
     public function testSqlServerMidWithoutLength(): void

@@ -28,6 +28,9 @@ use Noirapi\Database\Schema\Compiler;
 use Noirapi\Database\Schema\CreateTable;
 use Override;
 
+use function is_bool;
+use function trim;
+
 class PostgreSQL extends Compiler
 {
     /** @var list<'unsigned'|'nullable'|'default'|'autoincrement'> */
@@ -141,6 +144,32 @@ class PostgreSQL extends Compiler
     protected function handleDropIndex(AlterTable $table, AlterCommand $command): string
     {
         return 'DROP INDEX ' . $this->wrap($table->getTableName() . '_' . $command->name);
+    }
+
+    /**
+     * Like MySQL's MODIFY COLUMN, the new definition replaces the old type, nullability and
+     * default. USING converts the existing values, which PostgreSQL does not do by itself.
+     */
+    #[Override]
+    protected function handleModifyColumn(AlterTable $table, AlterCommand $command): string
+    {
+        $column = $command->column();
+        $name = $this->wrap($column->getName());
+        $type = trim($this->handleColumnType($column));
+        $alter = 'ALTER COLUMN ' . $name;
+
+        return $this->alterTable($table) . ' ' . $alter . ' DROP DEFAULT, '
+            . $alter . ' TYPE ' . $type . ' USING ' . $name . '::' . $type . ', '
+            . $alter . ($column->isNullable() ? ' DROP' : ' SET') . ' NOT NULL';
+    }
+
+    /**
+     * A BOOLEAN column takes TRUE / FALSE, not 1 / 0.
+     */
+    #[Override]
+    protected function value(mixed $value): string
+    {
+        return is_bool($value) ? ($value ? 'TRUE' : 'FALSE') : parent::value($value);
     }
 
     #[Override]

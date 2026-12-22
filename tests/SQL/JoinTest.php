@@ -118,4 +118,14 @@ class JoinTest extends BaseClass
             ->select());
         $this->assertEquals($expected, $actual);
     }
+
+    public function testRightAndFullJoin(): void
+    {
+        $on = function (Join $join): void {
+            $join->on('a.id', 'b.id');
+        };
+
+        $this->assertSame('SELECT * FROM "a" RIGHT JOIN "b" ON "a"."id" = "b"."id"', $this->sql(fn () => $this->db->from('a')->rightJoin('b', $on)->select()));
+        $this->assertSame('SELECT * FROM "a" FULL JOIN "b" ON "a"."id" = "b"."id"', $this->sql(fn () => $this->db->from('a')->fullJoin('b', $on)->select()));
+    }
 }

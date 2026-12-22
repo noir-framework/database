@@ -61,11 +61,16 @@ class SQLServer extends Compiler
     {
         $limit = $select->getLimit();
 
-        if ($limit <= 0) {
-            return parent::select($select);
-        }
-
         $offset = $select->getOffset();
+
+        if ($limit <= 0) {
+            $sql = parent::select($select);
+
+            // OFFSET belongs to ORDER BY here, so an unordered query gets a constant one
+            return $offset < 0
+                ? $sql
+                : $sql . ($select->getOrder() === [] ? ' ORDER BY (SELECT 0)' : '') . ' OFFSET ' . $offset . ' ROWS';
+        }
 
         if ($offset < 0) {
             $sql = $select->getDistinct() ? 'SELECT DISTINCT ' : 'SELECT ';
@@ -77,12 +82,14 @@ class SQLServer extends Compiler
             $sql .= $this->handleJoins($select->getJoins());
             $sql .= $this->handleWheres($select->getWheres());
             $sql .= $this->handleGroupings($select->getGroupBy());
-            $sql .= $this->handleOrderings($select->getOrder());
             $sql .= $this->handleHavings($select->getHaving());
+            $sql .= $this->handleOrderings($select->getOrder());
 
             return $sql;
         }
 
+        // compiled before the ORDER BY, so the parameters keep the order of their placeholders
+        $columns = $this->handleColumns($select->getColumns());
         $order = trim($this->handleOrderings($select->getOrder()));
 
         if ($order === '') {
@@ -90,7 +97,7 @@ class SQLServer extends Compiler
         }
 
         $sql = $select->getDistinct() ? 'SELECT DISTINCT ' : 'SELECT ';
-        $sql .= $this->handleColumns($select->getColumns());
+        $sql .= $columns;
         $sql .= ', ROW_NUMBER() OVER (' . $order . ') AS opis_rownum';
         $sql .= ' FROM ';
         $sql .= $this->handleTables($select->getTables());
@@ -169,6 +176,27 @@ class SQLServer extends Compiler
         $sql .= $this->handleWheres($update->getWheres());
 
         return $sql;
+    }
+
+    /**
+     * select() adds OFFSET itself.
+     */
+    #[Override]
+    protected function handleOffset(int $offset): string
+    {
+        return '';
+    }
+
+    /**
+     * FORMAT() takes a .NET format string; a number of decimals becomes N2, which is "1,234.57".
+     */
+    #[Override]
+    protected function sqlFunctionFORMAT(SqlFunction $func): string
+    {
+        /** @var mixed $format */
+        $format = is_int($func->format) ? 'N' . $func->format : $func->format;
+
+        return 'FORMAT(' . $this->wrap($func->column) . ', ' . $this->param($format) . ')';
     }
 
     #[Override]

@@ -21,13 +21,16 @@ declare(strict_types=1);
 
 namespace Noirapi\Database\Schema\Compiler;
 
+use Noirapi\Database\Schema\AlterAction;
 use Noirapi\Database\Schema\AlterCommand;
 use Noirapi\Database\Schema\AlterTable;
 use Noirapi\Database\Schema\BaseColumn;
 use Noirapi\Database\Schema\Compiler;
 use Noirapi\Database\Schema\CreateTable;
+use Noirapi\Database\Schema\ForeignKey;
 use Override;
 
+use function in_array;
 use function str_replace;
 
 class SQLServer extends Compiler
@@ -139,6 +142,68 @@ class SQLServer extends Compiler
     {
         return "EXEC sp_rename N'" . $this->literal($table->getTableName() . '.' . $command->name) . "', N'"
             . $this->literal($command->column()->getName()) . "', 'COLUMN'";
+    }
+
+    /**
+     * A default is a constraint of its own here. It blocks a new default and a type change, so
+     * those drop it first; MySQL and PostgreSQL replace it by themselves.
+     */
+    #[Override]
+    public function alter(AlterTable $schema): array
+    {
+        $commands = [];
+        foreach ($schema->getCommands() as $command) {
+            if (in_array($command->action, [AlterAction::ModifyColumn, AlterAction::SetDefaultValue], true)) {
+                $commands[] = ['sql' => $this->handleDropDefaultValue($schema, $command), 'params' => []];
+            }
+
+            $commands[] = ['sql' => $this->handleAlterCommand($schema, $command), 'params' => $this->getParams()];
+        }
+
+        return $commands;
+    }
+
+    #[Override]
+    protected function handleAddColumn(AlterTable $table, AlterCommand $command): string
+    {
+        return $this->alterTable($table) . ' ADD ' . $this->handleColumns([$command->column()]);
+    }
+
+    #[Override]
+    protected function handleModifyColumn(AlterTable $table, AlterCommand $command): string
+    {
+        return $this->alterTable($table) . ' ALTER COLUMN ' . $this->handleColumns([$command->column()]);
+    }
+
+    #[Override]
+    protected function handleSetDefaultValue(AlterTable $table, AlterCommand $command): string
+    {
+        return $this->alterTable($table) . ' ADD DEFAULT ' . $this->value($command->value)
+            . ' FOR ' . $this->wrap($command->name);
+    }
+
+    /**
+     * The constraint has a generated name, so it is looked up; without one nothing happens.
+     */
+    #[Override]
+    protected function handleDropDefaultValue(AlterTable $table, AlterCommand $command): string
+    {
+        $name = $this->wrap($table->getTableName());
+
+        return "DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE " . $this->literal($name)
+            . " DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d"
+            . ' JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id'
+            . " WHERE c.object_id = OBJECT_ID(N'" . $this->literal($name) . "') AND c.name = N'"
+            . $this->literal($command->name) . "'); IF @sql IS NOT NULL EXEC sp_executesql @sql";
+    }
+
+    /**
+     * SQL Server has no RESTRICT; NO ACTION rejects the change the same way.
+     */
+    #[Override]
+    protected function handleForeignKeyActions(ForeignKey $key): string
+    {
+        return str_replace('RESTRICT', 'NO ACTION', parent::handleForeignKeyActions($key));
     }
 
     private function literal(string $value): string

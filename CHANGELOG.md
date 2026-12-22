@@ -8,6 +8,23 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 - When an `initCommand()` fails, the connection is dropped, so the next query connects again and
   reports the same error; before, it continued on a connection with the remaining commands skipped
+- `having()` with `orderBy()`: HAVING was compiled after ORDER BY, a syntax error on every database
+- `alter()`: `foreign()->onDelete()` / `onUpdate()` were silently ignored
+- `alter()` on PostgreSQL: the `to*()` type changes used MySQL's `MODIFY COLUMN`
+- `alter()` on SQL Server: adding a column, the `to*()` type changes, `setDefaultValue()` and
+  `dropDefaultValue()` were syntax errors
+- SQL Server: `onDelete('restrict')` / `onUpdate('restrict')` become `NO ACTION`; it has no `RESTRICT`
+- PostgreSQL: boolean defaults are `TRUE` / `FALSE`; `1` / `0` is rejected for a BOOLEAN column
+- SQLite: `truncate()`, `dropIndex()` and `dropUnique()` work
+- `offset()` without `limit()` works on MySQL, SQLite and SQL Server
+- `round()` in a `select()` callback was compiled as `FORMAT()` on every database; it is `ROUND()`
+  now, except on MySQL, where the output is unchanged
+- `format($column, $decimals)` works on SQL Server; on PostgreSQL and SQLite, whose `FORMAT()` is
+  something else, it throws a `LogicException` instead of returning wrong data
+- SQL Server: with a limit and an offset, parameters in the columns and in ORDER BY were swapped
+- `getColumns()` returned stale columns after `alter()` when the table name was not in lower case,
+  and none on a case-sensitive database when its case differed
+- `orderBy([])` is ignored instead of producing an empty ORDER BY
 
 ### Changed
 

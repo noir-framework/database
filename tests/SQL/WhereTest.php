@@ -23,6 +23,8 @@ namespace Noirapi\Database\Test\SQL;
 use InvalidArgumentException;
 use LogicException;
 use Noirapi\Database\SQL\Expression;
+use Noirapi\Database\SQL\Query;
+use Noirapi\Database\SQL\Subquery;
 
 class WhereTest extends BaseClass
 {
@@ -416,5 +418,25 @@ class WhereTest extends BaseClass
                 ->orWhere('age')->in([1])
                 ->select()),
         );
+    }
+
+    public function testExistsVariants(): void
+    {
+        $sub = fn (Subquery $q) => $q->from('b')->select();
+        $where = fn (\Closure $add): string => substr($this->sql(fn () => $add($this->db->from('a')->where('x')->ne(1))->select()), strlen('SELECT * FROM "a" WHERE '));
+
+        $this->assertSame('"x" != 1 AND EXISTS (SELECT * FROM "b")', $where(fn (Query $q) => $q->andWhereExists($sub)));
+        $this->assertSame('"x" != 1 OR EXISTS (SELECT * FROM "b")', $where(fn (Query $q) => $q->orWhereExists($sub)));
+        $this->assertSame('"x" != 1 AND NOT EXISTS (SELECT * FROM "b")', $where(fn (Query $q) => $q->whereNotExists($sub)));
+        $this->assertSame('"x" != 1 AND NOT EXISTS (SELECT * FROM "b")', $where(fn (Query $q) => $q->andWhereNotExists($sub)));
+        $this->assertSame('"x" != 1 OR NOT EXISTS (SELECT * FROM "b")', $where(fn (Query $q) => $q->orWhereNotExists($sub)));
+    }
+
+    public function testExpressionGroupAndSubquery(): void
+    {
+        $this->assertSame('SELECT * FROM "a" WHERE ("x" + 1) * 2 > (SELECT MAX("y") FROM "b")', $this->sql(fn () => $this->db->from('a')
+            ->whereExpression(fn (Expression $e) => $e->group(fn (Expression $g) => $g->column('x')->op('+')->value(1))->op('*')->value(2))
+            ->gt(fn (Expression $e) => $e->from('b')->max('y'))
+            ->select()));
     }
 }

@@ -157,7 +157,7 @@ class ColumnExpression
      */
     public function round(string|Expression|Closure $column, int $decimals = 0, ?string $alias = null): static
     {
-        return $this->column((new Expression())->format($column, $decimals), $alias);
+        return $this->column((new Expression())->round($column, $decimals), $alias);
     }
 
     /**

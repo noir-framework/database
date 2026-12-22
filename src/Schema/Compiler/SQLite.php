@@ -149,6 +149,33 @@ class SQLite extends Compiler
         return '';
     }
 
+    /**
+     * SQLite has no TRUNCATE; it runs a DELETE without WHERE as one.
+     */
+    #[Override]
+    public function truncate(string $table): array
+    {
+        return ['sql' => 'DELETE FROM ' . $this->wrap($table), 'params' => []];
+    }
+
+    /**
+     * Index names belong to the database: "table"."index" would name an attached database.
+     */
+    #[Override]
+    protected function handleDropIndex(AlterTable $table, AlterCommand $command): string
+    {
+        return 'DROP INDEX ' . $this->wrap($command->name);
+    }
+
+    /**
+     * unique() adds a unique index, see handleAddUnique().
+     */
+    #[Override]
+    protected function handleDropUniqueKey(AlterTable $table, AlterCommand $command): string
+    {
+        return $this->handleDropIndex($table, $command);
+    }
+
     #[Override]
     protected function handleAddUnique(AlterTable $table, AlterCommand $command): string
     {

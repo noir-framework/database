@@ -8,8 +8,12 @@ use Noirapi\Database\Connection;
 use Noirapi\Database\Database;
 use Noirapi\Database\Schema\AlterTable;
 use Noirapi\Database\Schema\CreateTable;
+use Noirapi\Database\SQL\ColumnExpression;
 use Noirapi\Database\SQL\Expression;
+use Noirapi\Database\SQL\HavingExpression;
+use Noirapi\Database\SQL\HavingStatement;
 use Noirapi\Database\SQL\Interval;
+use Noirapi\Database\SQL\Join;
 use Noirapi\Database\SQL\SelectStatement;
 use PDOException;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +24,7 @@ use PHPUnit\Framework\TestCase;
  */
 abstract class ServerScenarios extends TestCase
 {
-    private const array TABLES = ['s_stats', 's_users', 's_bits'];
+    private const array TABLES = ['s_stats', 's_orders', 's_items', 's_renamed', 's_users', 's_bits'];
 
     protected Database $db;
 
@@ -240,6 +244,285 @@ abstract class ServerScenarios extends TestCase
 
         $empty = $this->db->from('s_users')->where('age')->is(99)->orderBy('name')->paginate(1, 10);
         $this->assertSame([0, 1, false, []], [$empty->total, $empty->lastPage(), $empty->hasMore(), $empty->results->all()]);
+    }
+
+    public function testAlterAddsColumnsOfEveryType(): void
+    {
+        $this->db->insert(['name' => 'Ann'])->into('s_users');
+        $this->db->schema()->alter('s_users', static function (AlterTable $table): void {
+            $table->integer('c_int')->size('big')->notNull()->defaultValue(3);
+            $table->float('c_float');
+            $table->double('c_double');
+            $table->decimal('c_decimal', 10, 2);
+            $table->boolean('c_true')->notNull()->defaultValue(true);
+            $table->boolean('c_false')->defaultValue(false);
+            $table->string('c_string', 20)->defaultValue("it's");
+            $table->fixed('c_fixed', 4);
+            $table->text('c_text');
+            $table->binary('c_binary');
+            $table->time('c_time');
+            $table->timestamp('c_timestamp');
+            $table->date('c_date');
+            $table->dateTime('c_datetime');
+            $table->json('c_json');
+        });
+        $this->db->update('s_users')->set([
+            'c_float' => 1.5, 'c_double' => 2.25, 'c_decimal' => '3.75', 'c_fixed' => 'abcd', 'c_text' => 'text',
+            'c_time' => '10:11:12', 'c_timestamp' => '2026-01-02 03:04:05', 'c_date' => '2026-01-02',
+            'c_datetime' => '2026-01-02 03:04:05', 'c_json' => '{"a": 1}',
+        ]);
+
+        $row = $this->db->from('s_users')->select()->fetchAssoc()->first();
+        $this->assertIsArray($row);
+        $this->assertEquals([3, 1, 0, "it's"], [$row['c_int'], (int) $row['c_true'], (int) $row['c_false'], $row['c_string']]);
+        $this->assertEquals([1.5, 2.25, 3.75, 'abcd', 'text'], [$row['c_float'], $row['c_double'], $row['c_decimal'], $row['c_fixed'], $row['c_text']]);
+        $this->assertStringStartsWith('10:11:12', (string) $row['c_time']);
+        $this->assertStringStartsWith('2026-01-02 03:04:05', (string) $row['c_timestamp']);
+        $this->assertSame('2026-01-02', $row['c_date']);
+        $this->assertStringStartsWith('2026-01-02 03:04:05', (string) $row['c_datetime']);
+        $this->assertSame(['a' => 1], json_decode((string) $row['c_json'], true));
+    }
+
+    public function testAlterChangesColumnTypes(): void
+    {
+        $this->db->schema()->create('s_items', static function (CreateTable $table): void {
+            $table->integer('id')->primary();
+            $table->string('n', 32)->defaultValue('7');
+            $table->string('d', 32);
+            $table->string('t', 32);
+            $table->integer('b');
+            $table->text('j');
+            $table->binary('x');
+        });
+        $this->db->insert(['id' => 1, 'n' => '12', 'd' => '2026-01-02', 't' => '10:11:12', 'b' => 1, 'j' => '{"a": 1}'])->into('s_items');
+
+        $change = function (callable $alter, string $column): mixed {
+            $this->db->schema()->alter('s_items', $alter);
+
+            return $this->db->from('s_items')->column($column);
+        };
+        $this->assertEquals(12, $change(static fn (AlterTable $t) => $t->toInteger('n')->notNull(), 'n'));
+        $this->assertEquals(12, $change(static fn (AlterTable $t) => $t->toDecimal('n', 10, 2), 'n'));
+        $this->assertEquals(12, $change(static fn (AlterTable $t) => $t->toFloat('n'), 'n'));
+        $this->assertEquals(12, $change(static fn (AlterTable $t) => $t->toDouble('n'), 'n'));
+        $this->assertSame('12', $change(static fn (AlterTable $t) => $t->toString('n', 40), 'n'));
+        $this->assertSame('12', rtrim((string) $change(static fn (AlterTable $t) => $t->toFixed('n', 4), 'n')));
+        $this->assertSame('12', rtrim((string) $change(static fn (AlterTable $t) => $t->toText('n'), 'n')));
+        $this->assertSame('2026-01-02', $change(static fn (AlterTable $t) => $t->toDate('d'), 'd'));
+        $this->assertStringStartsWith('2026-01-02 00:00:00', (string) $change(static fn (AlterTable $t) => $t->toDateTime('d'), 'd'));
+        $this->assertStringStartsWith('2026-01-02 00:00:00', (string) $change(static fn (AlterTable $t) => $t->toTimestamp('d'), 'd'));
+        $this->assertStringStartsWith('10:11:12', (string) $change(static fn (AlterTable $t) => $t->toTime('t'), 't'));
+        $this->assertSame(1, (int) $change(static fn (AlterTable $t) => $t->toBoolean('b'), 'b'));
+        $this->assertSame(['a' => 1], json_decode((string) $change(static fn (AlterTable $t) => $t->toJson('j'), 'j'), true));
+        $this->assertNull($change(static fn (AlterTable $t) => $t->toBinary('x')->size('big'), 'x'));
+
+        // the new definition replaces the old one: NOT NULL and the default are gone
+        $this->db->insert(['id' => 2])->into('s_items');
+        $this->assertNull($this->db->from('s_items')->where('id')->is(2)->column('n'));
+    }
+
+    public function testAlterChangesDefaults(): void
+    {
+        $this->db->schema()->create('s_items', static function (CreateTable $table): void {
+            $table->integer('id')->primary();
+            $table->integer('qty')->defaultValue(3);
+            $table->boolean('active')->defaultValue(true);
+        });
+        $insert = function (int $id): array {
+            $this->db->insert(['id' => $id])->into('s_items');
+            $row = $this->db->from('s_items')->where('id')->is($id)->select(['qty', 'active'])->fetchNum()->first();
+            $this->assertIsArray($row);
+
+            return array_map(static fn (mixed $value): ?int => $value === null ? null : (int) $value, $row);
+        };
+        $this->assertSame([3, 1], $insert(1));
+
+        $this->db->schema()->alter('s_items', static function (AlterTable $table): void {
+            $table->setDefaultValue('qty', 8);
+            $table->setDefaultValue('qty', 9);
+            $table->setDefaultValue('active', false);
+        });
+        $this->assertSame([9, 0], $insert(2));
+
+        $this->db->schema()->alter('s_items', static function (AlterTable $table): void {
+            $table->dropDefaultValue('qty');
+            $table->dropDefaultValue('active');
+            $table->dropColumn('active');
+        });
+        try {
+            $this->db->insert(['id' => 3])->into('s_items');
+        } catch (PDOException) {
+            // MySQL: after DROP DEFAULT even a nullable column needs an explicit value
+            $this->db->insert(['id' => 3, 'qty' => null])->into('s_items');
+        }
+        $this->assertNull($this->db->from('s_items')->where('id')->is(3)->column('qty'));
+    }
+
+    public function testAlterAddsAndDropsKeys(): void
+    {
+        $this->db->schema()->create('s_orders', static function (CreateTable $table): void {
+            $table->integer('id')->notNull();
+            $table->integer('user_id');
+            $table->string('code', 16);
+        });
+        $this->db->schema()->alter('s_orders', static function (AlterTable $table): void {
+            $table->primary('id');
+            $table->unique('code');
+            $table->index(['user_id', 'code']);
+            $table->foreign('user_id')->references('s_users', 'id')->onDelete('cascade')->onUpdate('no action');
+        });
+        $this->db->insert(['name' => 'Ann'])->into('s_users');
+        $user = $this->db->from('s_users')->column('id');
+        $this->db->insert(['id' => 1, 'user_id' => $user, 'code' => 'a'])->into('s_orders');
+
+        $this->assertRejected(['id' => 1, 'user_id' => $user, 'code' => 'b']);
+        $this->assertRejected(['id' => 2, 'user_id' => $user, 'code' => 'a']);
+        $this->assertRejected(['id' => 3, 'user_id' => 999, 'code' => 'c']);
+
+        $this->db->from('s_users')->delete();
+        $this->assertSame(0, $this->db->from('s_orders')->count(), 'ON DELETE CASCADE must remove the orders');
+
+        $this->db->schema()->alter('s_orders', static function (AlterTable $table): void {
+            $table->dropForeign('s_orders_fk_user_id');
+            $table->dropIndex('s_orders_ik_user_id_code');
+            $table->dropUnique('s_orders_uk_code');
+            $table->dropPrimary('s_orders_pk_id');
+        });
+        $row = ['id' => 1, 'user_id' => 999, 'code' => 'a'];
+        $this->assertTrue($this->db->insertMany([$row, $row])->into('s_orders'));
+    }
+
+    public function testForeignKeyActionsOnCreate(): void
+    {
+        $this->db->schema()->create('s_orders', static function (CreateTable $table): void {
+            $table->integer('id')->primary();
+            $table->integer('user_id');
+            $table->foreign('user_id')->references('s_users', 'id')->onDelete('restrict');
+        });
+        $this->db->insert(['name' => 'Ann'])->into('s_users');
+        $this->db->insert(['id' => 1, 'user_id' => $this->db->from('s_users')->column('id')])->into('s_orders');
+
+        $this->expectException(PDOException::class);
+        $this->db->from('s_users')->delete();
+    }
+
+    public function testTruncateAndRenameTable(): void
+    {
+        $schema = $this->db->schema();
+        $schema->create('s_items', static function (CreateTable $table): void {
+            $table->integer('id')->primary();
+            $table->timestamps();
+            $table->softDelete();
+        });
+        $this->db->insert(['id' => 1, 'created_at' => '2026-01-02 03:04:05'])->into('s_items');
+        $schema->truncate('s_items');
+        $this->assertSame(0, $this->db->from('s_items')->count());
+
+        $schema->renameTable('s_items', 's_renamed');
+        $this->assertSame([false, true], [$schema->hasTable('s_items'), $schema->hasTable('s_renamed')]);
+        $this->assertSame(['id', 'created_at', 'updated_at', 'deleted_at'], $schema->getColumns('s_renamed'));
+        $this->assertSame(['id', 'created_at', 'updated_at', 'deleted_at'], $schema->getColumns('S_Renamed'));
+        $schema->alter('s_renamed', static fn (AlterTable $t) => $t->dropColumn('deleted_at'));
+        $this->assertSame(['id', 'created_at', 'updated_at'], $schema->getColumns('S_Renamed'));
+    }
+
+    public function testHaving(): void
+    {
+        $this->db->insertMany(array_map(
+            static fn (int $age): array => ['name' => 'u' . $age, 'age' => $age],
+            [10, 20, 20, 30, 30, 30, 40, 40, 40, 40],
+        ))->into('s_users');
+
+        $ages = fn (\Closure $condition): array => array_map('intval', array_column(
+            $this->db->from('s_users')->groupBy('age')->having('id', $condition)->orderBy('age', 'desc')->select(['age'])->fetchAssoc()->all(),
+            'age',
+        ));
+        $this->assertSame([40, 30], $ages(static fn (HavingExpression $h) => $h->count()->gte(3)));
+        $this->assertSame([20, 10], $ages(static fn (HavingExpression $h) => $h->count()->lte(2)));
+        $this->assertSame([10], $ages(static fn (HavingExpression $h) => $h->count()->eq(1)));
+        $this->assertSame([40, 30, 20], $ages(static fn (HavingExpression $h) => $h->count()->ne(1)));
+        $this->assertSame([10], $ages(static fn (HavingExpression $h) => $h->count(true)->lt(2)));
+        $this->assertSame([30, 20], $ages(static fn (HavingExpression $h) => $h->count()->between(2, 3)));
+        $this->assertSame([40, 10], $ages(static fn (HavingExpression $h) => $h->count()->notBetween(2, 3)));
+        $this->assertSame([40, 10], $ages(static fn (HavingExpression $h) => $h->count()->in([1, 4])));
+        $this->assertSame([30, 20], $ages(static fn (HavingExpression $h) => $h->count()->notIn([1, 4])));
+
+        $query = $this->db->from('s_users')->groupBy('age')
+            ->having('age', static fn (HavingExpression $h) => $h->avg()->gt(10))
+            ->andHaving(static function (HavingStatement $group): void {
+                $group->having('age', static fn (HavingExpression $h) => $h->max()->lt(25))
+                    ->orHaving('age', static fn (HavingExpression $h) => $h->min()->gt(35));
+            })
+            ->orderBy('age')->limit(1)->offset(1);
+        $this->assertEquals([40], array_column($query->select(['age'])->fetchAssoc()->all(), 'age'));
+
+        // having() directly on the query, without GROUP BY
+        $total = fn (int $max): array => $this->db->from('s_users')
+            ->having('age', static fn (HavingExpression $h) => $h->max()->gt($max))
+            ->select(static fn (ColumnExpression $c) => $c->count('*', 'n'))->fetchNum()->all();
+        $this->assertEquals([[10]], $total(39));
+        $this->assertSame([], $total(40));
+    }
+
+    public function testOuterJoinsAndPaging(): void
+    {
+        $this->db->schema()->create('s_items', static function (CreateTable $table): void {
+            $table->integer('id')->primary();
+            $table->string('owner', 64);
+        });
+        $this->db->insertMany([['name' => 'Ann'], ['name' => 'Bob']])->into('s_users');
+        $this->db->insertMany([['id' => 1, 'owner' => 'Bob'], ['id' => 2, 'owner' => 'Cid']])->into('s_items');
+
+        $on = static fn (Join $join) => $join->on('s_users.name', 's_items.owner');
+        $columns = ['s_users.name' => 'n', 's_items.owner' => 'o'];
+        $this->assertSame(
+            [['Bob', 'Bob'], [null, 'Cid']],
+            $this->db->from('s_users')->rightJoin('s_items', $on)->orderBy('s_items.owner')->select($columns)->fetchNum()->all(),
+        );
+        if ($this->db->getConnection()->getDriver() !== 'mysql') {
+            $rows = $this->db->from('s_users')->fullJoin('s_items', $on)->select($columns)->fetchNum()->all();
+            $this->assertEqualsCanonicalizing([['Ann', null], ['Bob', 'Bob'], [null, 'Cid']], $rows);
+        }
+
+        $this->assertCount(1, $this->db->from('s_users')->limit(1)->select()->all());
+        $this->assertSame(['Bob'], array_column($this->db->from('s_users')->orderBy('name')->offset(1)->select(['name'])->fetchAssoc()->all(), 'name'));
+        $this->assertCount(1, $this->db->from('s_users')->offset(1)->select()->all());
+    }
+
+    public function testRoundAndNow(): void
+    {
+        $this->db->schema()->create('s_items', static function (CreateTable $table): void {
+            $table->integer('id')->primary();
+            $table->decimal('price', 10, 3);
+        });
+        $this->db->insert(['id' => 1, 'price' => '1234.567'])->into('s_items');
+
+        $row = $this->db->from('s_items')->select(static function (ColumnExpression $columns): void {
+            $columns->round('price', 1, 'r')->now('n');
+        })->fetchAssoc()->first();
+        $this->assertIsArray($row);
+        $this->assertEquals(1234.6, (float) str_replace(',', '', (string) $row['r']));
+        $this->assertStringStartsWith('20', (string) $row['n']);
+
+        if (in_array($this->db->getConnection()->getDriver(), ['mysql', 'sqlsrv'], true)) {
+            $formatted = $this->db->from('s_items')->select(static fn (ColumnExpression $c) => $c->format('price', 2, 'f'));
+            $this->assertSame('1,234.57', $formatted->fetchAssoc()->first()['f']);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $order
+     */
+    private function assertRejected(array $order): void
+    {
+        try {
+            $this->db->insert($order)->into('s_orders');
+        } catch (PDOException) {
+            $this->addToAssertionCount(1);
+
+            return;
+        }
+        $this->fail('The key must reject ' . json_encode($order));
     }
 
     protected static function env(string $name, string $default): string

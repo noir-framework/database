@@ -548,4 +548,104 @@ final class SqliteTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->db->from('users')->select()->cast(['vip' => 'boolean']);
     }
+
+    public function testFetchModes(): void
+    {
+        $users = fn (): \Noirapi\Database\ResultSet => $this->db->from('users')->orderBy('id')->select(['name', 'age']);
+
+        $this->assertSame(['name' => 'Ann', 0 => 'Ann', 'age' => 30, 1 => 30], $users()->fetchBoth()->first());
+        $this->assertSame(['Ann' => 30, 'Bob' => 25, 'Cid' => 41], $users()->fetchKeyPair()->all());
+        $this->assertSame(['name' => ['Ann', 'Ann']], $this->db->getConnection()->query('SELECT name, name FROM users')->fetchNamed()->first());
+        $this->assertSame(['Ann', 'Bob', 'Cid'], $users()->fetchCustom(static fn (\PDOStatement $s) => $s->setFetchMode(\PDO::FETCH_COLUMN, 0))->all());
+        $this->assertSame(['Ann:30', 'Bob:25', 'Cid:41'], $users()->all(static fn (string $name, int $age): string => $name . ':' . $age));
+
+        $result = $users()->fetchNum();
+        $this->assertSame([['Ann', 30], ['Bob', 25]], [$result->next(), $result->next()]);
+        $this->assertSame(41, $result->column(1));
+        $this->assertFalse($result->next());
+        $this->assertTrue($result->flush());
+
+        $this->assertSame(3, $this->db->getConnection()->query('UPDATE users SET age = age + 1')->count());
+    }
+
+    public function testFetchGroups(): void
+    {
+        $orders = fn (): \Noirapi\Database\ResultSet => $this->db->from('orders')->orderBy('id')->select(['user_id', 'id'])->fetchNum();
+
+        $this->assertSame([1 => [[1], [2]], 3 => [[3]]], $orders()->allGroup());
+        $this->assertSame([1 => [2], 3 => [3]], $orders()->allGroup(true));
+        $this->assertSame([1 => ['#1', '#2'], 3 => ['#3']], $orders()->allGroup(false, static fn (int $id): string => '#' . $id));
+    }
+
+    public function testConnectionOptions(): void
+    {
+        $connection = new Connection('sqlite::memory:');
+        $connection->username('app')->password('secret')->persistent(false)
+            ->option(\PDO::ATTR_DEFAULT_FETCH_MODE, \PDO::FETCH_NUM)
+            ->options([\PDO::ATTR_CASE => \PDO::CASE_UPPER])
+            ->setDateFormat('Y')
+            ->setWrapperFormat('[%s]');
+        $settings = $connection->__serialize();
+        $this->assertSame(['app', 'secret', false], [$settings['username'], $settings['password'], $settings['options'][\PDO::ATTR_PERSISTENT]]);
+
+        $db = new Database($connection->logQueries());
+        $db->schema()->create('t', static fn (CreateTable $table) => $table->string('y'));
+        $db->insert(['y' => new \DateTimeImmutable('2026-05-06')])->into('t');
+        $this->assertSame([['2026']], $db->from('t')->select()->all());
+        $this->assertSame(['Y' => '2026'], $db->from('t')->select()->fetchAssoc()->first());
+        $this->assertSame("INSERT INTO [t] ([y]) VALUES ('2026')", $db->getLog()[1]['query']);
+    }
+
+    public function testFromPdoAndTransactionExceptions(): void
+    {
+        $connection = Connection::fromPDO(new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]));
+        $this->assertSame('sqlite', $connection->getDriver());
+        $failing = static fn (Connection $c): bool => $c->command('BROKEN SQL');
+        $this->assertSame('default', $connection->transaction($failing, default: 'default'));
+
+        $connection->throwTransactionExceptions();
+        $this->expectException(PDOException::class);
+        $connection->transaction($failing);
+    }
+
+    public function testAlterKeysTruncateAndRename(): void
+    {
+        $schema = $this->db->schema();
+        $schema->alter('users', static function (AlterTable $table): void {
+            $table->unique('name');
+            $table->index('age');
+        });
+        try {
+            $this->db->insert(['name' => 'Ann'])->into('users');
+            $this->fail('unique() must reject a duplicate');
+        } catch (PDOException) {
+        }
+
+        $schema->alter('users', static function (AlterTable $table): void {
+            $table->dropUnique('users_uk_name');
+            $table->dropIndex('users_ik_age');
+            $table->boolean('active')->notNull()->defaultValue(true);
+        });
+        $this->db->insert(['name' => 'Ann'])->into('users');
+        $this->assertSame(4, $this->db->from('users')->where('active')->is(1)->count());
+
+        $this->assertSame(['id', 'name', 'age', 'active'], $schema->getColumns('Users'));
+        $schema->alter('Users', static fn (AlterTable $table) => $table->dropColumn('active'));
+        $this->assertSame(['id', 'name', 'age'], $schema->getColumns('Users'), 'alter() must refresh the cached columns');
+
+        $schema->truncate('users');
+        $this->assertSame(0, $this->db->from('users')->count());
+        $schema->renameTable('users', 'people');
+        $this->assertSame([false, true], [$schema->hasTable('users'), $schema->hasTable('people')]);
+    }
+
+    public function testHavingOrderAndOffset(): void
+    {
+        $rows = $this->db->from('orders')->groupBy('user_id')
+            ->having('id', static fn (\Noirapi\Database\SQL\HavingExpression $h) => $h->count()->gte(1))
+            ->orderBy('user_id', 'desc')->select(['user_id'])->fetchNum()->all();
+        $this->assertSame([[3], [1]], $rows);
+        $this->assertSame([['Bob'], ['Cid']], $this->db->from('users')->orderBy('id')->offset(1)->select(['name'])->fetchNum()->all());
+        $this->assertSame(10.5, $this->db->from('orders')->orderBy('id')->select(static fn (\Noirapi\Database\SQL\ColumnExpression $c) => $c->round('total', 1))->column());
+    }
 }

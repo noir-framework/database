@@ -41,6 +41,24 @@ use function is_scalar;
  */
 class SQLite extends Compiler
 {
+    /**
+     * SQLite has no OFFSET without LIMIT; a negative limit means no limit.
+     */
+    #[Override]
+    protected function handlePaging(int $limit, int $offset): string
+    {
+        return ($limit === 0 && $offset !== -1 ? ' LIMIT -1' : '') . parent::handlePaging($limit, $offset);
+    }
+
+    /**
+     * SQLite's FORMAT() is printf(), not number formatting.
+     */
+    #[Override]
+    protected function sqlFunctionFORMAT(SqlFunction $func): string
+    {
+        return is_int($func->format) ? $this->unsupportedFunction($func) : parent::sqlFunctionFORMAT($func);
+    }
+
     #[Override]
     protected function sqlFunctionUCASE(SqlFunction $func): string
     {

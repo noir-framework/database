@@ -53,6 +53,16 @@ class MySQL extends Compiler
     }
 
     /**
+     * MySQL has no OFFSET without LIMIT; its manual gives this number for "all remaining rows".
+     */
+    #[Override]
+    protected function handlePaging(int $limit, int $offset): string
+    {
+        return ($limit === 0 && $offset !== -1 ? ' LIMIT 18446744073709551615' : '')
+            . parent::handlePaging($limit, $offset);
+    }
+
+    /**
      * Kept from opis/database for output compatibility: MySQL's ROUND() is emitted as FORMAT().
      */
     #[Override]

@@ -363,6 +363,10 @@ class SQLStatement
      */
     public function addOrder(array $columns, string $order, ?string $nulls = null): void
     {
+        if ($columns === []) {
+            return;
+        }
+
         $order = strtoupper($order);
         if ($order !== 'ASC' && $order !== 'DESC') {
             $order = 'ASC';

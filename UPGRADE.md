@@ -74,6 +74,17 @@ needed either: the result is typed as `User|false`.
 | `ucase()`, `lcase()`, `mid()`, `len()`, `now()` on PostgreSQL / SQLite / SQL Server | MySQL names (invalid there) | `UPPER`, `LOWER`, `SUBSTR`/`SUBSTRING`, `LENGTH`/`LEN`, `datetime('now')`/`GETDATE()`; MySQL output unchanged |
 | Column names containing `->` | quoted as one identifier | JSON path (`meta->a` reads `$.a`) |
 | Non-PDO exception inside `transaction()` | re-thrown, transaction left open | rolled back, then re-thrown |
+| `having()` together with `orderBy()` | `... ORDER BY ... HAVING ...` (syntax error) | `... HAVING ... ORDER BY ...` |
+| `alter()` with `foreign()->onDelete()` / `onUpdate()` | actions ignored | actions emitted |
+| `alter()` with `to*()` on PostgreSQL / SQL Server | `MODIFY COLUMN` (syntax error) | `ALTER COLUMN`; the old default is dropped, as on MySQL |
+| `alter()` on SQL Server: new columns, column defaults | MySQL syntax (syntax error) | `ADD [col]`, `ADD DEFAULT ... FOR`, `DROP CONSTRAINT` |
+| `RESTRICT` foreign keys on SQL Server | `RESTRICT` (syntax error) | `NO ACTION` |
+| Boolean defaults on PostgreSQL | `DEFAULT 1` (type error) | `DEFAULT TRUE` |
+| `truncate()`, `dropIndex()`, `dropUnique()` on SQLite | invalid there | `DELETE FROM`, `DROP INDEX` |
+| `offset()` without `limit()` on MySQL / SQLite / SQL Server | `OFFSET n` (syntax error) | `LIMIT <max> OFFSET n`; SQL Server: `ORDER BY ... OFFSET n ROWS` |
+| `round()` in a `select()` callback on PostgreSQL / SQLite / SQL Server | `FORMAT()` (error or wrong value) | `ROUND()` |
+| `format($col, $decimals)` | SQL Server: error; PostgreSQL / SQLite: error or wrong value | SQL Server: `FORMAT(col, 'N2')`; PostgreSQL / SQLite: `LogicException` |
+| `orderBy([])` | empty `ORDER BY` (syntax error) | ignored |
 | Failing `initCommand()` | next query runs on the half-initialised connection | connects again and reports the error again |
 | SQL Server `double()` column | `DOUBLE` (invalid) | `FLOAT(53)` |
 | `in([])` / `notIn([])` | `IN ()` (syntax error) | `1 = 0` / `1 = 1` |

@@ -25,6 +25,7 @@ use Noirapi\Database\SQL\Expression;
 use Noirapi\Database\SQL\HavingExpression;
 use Noirapi\Database\SQL\HavingStatement;
 use Noirapi\Database\SQL\Join;
+use Noirapi\Database\SQL\Subquery;
 
 class HavingTest extends BaseClass
 {
@@ -82,5 +83,37 @@ class HavingTest extends BaseClass
                     ->column('customers.name', 'name');
             }));
         $this->assertEquals($expected, $actual);
+    }
+
+    public function testComparisons(): void
+    {
+        $having = fn (\Closure $condition): string => substr($this->sql(fn () => $this->db->from('t')->having('a', $condition)->select()), strlen('SELECT * FROM "t" HAVING '));
+
+        $this->assertSame('MAX("a") = 1', $having(fn (HavingExpression $h) => $h->max()->eq(1)));
+        $this->assertSame('MAX("a") != 1', $having(fn (HavingExpression $h) => $h->max()->ne(1)));
+        $this->assertSame('MIN(DISTINCT "a") < 1', $having(fn (HavingExpression $h) => $h->min(true)->lt(1)));
+        $this->assertSame('AVG("a") <= 1', $having(fn (HavingExpression $h) => $h->avg()->lte(1)));
+        $this->assertSame('AVG("a") = "b"', $having(fn (HavingExpression $h) => $h->avg()->eq('b', true)));
+        $this->assertSame('SUM("a") BETWEEN 1 AND 2', $having(fn (HavingExpression $h) => $h->sum()->between(1, 2)));
+        $this->assertSame('SUM("a") NOT BETWEEN 1 AND 2', $having(fn (HavingExpression $h) => $h->sum()->notBetween(1, 2)));
+        $this->assertSame('COUNT("a") IN (1, 2)', $having(fn (HavingExpression $h) => $h->count()->in([1, 2])));
+        $this->assertSame('COUNT("a") NOT IN (1, 2)', $having(fn (HavingExpression $h) => $h->count()->notIn([1, 2])));
+        $this->assertSame('1 = 0', $having(fn (HavingExpression $h) => $h->count()->in([])));
+        $this->assertSame('1 = 1', $having(fn (HavingExpression $h) => $h->count()->notIn([])));
+        $this->assertSame(
+            'COUNT("a") IN (SELECT "n" FROM "u")',
+            $having(fn (HavingExpression $h) => $h->count()->in(fn (Subquery $q) => $q->from('u')->select('n'))),
+        );
+    }
+
+    public function testShortcutsOnTheQuery(): void
+    {
+        $gt = fn (int $value): \Closure => fn (HavingExpression $h) => $h->sum()->gt($value);
+
+        $this->assertSame(
+            'SELECT * FROM "t" HAVING SUM("a") > 1 OR SUM("b") > 2',
+            $this->sql(fn () => $this->db->from('t')->andHaving('a', $gt(1))->orHaving('b', $gt(2))->select()),
+        );
+        $this->assertSame('SELECT * FROM "t" HAVING SUM("a") > 1', $this->sql(fn () => $this->db->from('t')->orHaving('a', $gt(1))->select()));
     }
 }

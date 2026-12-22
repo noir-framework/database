@@ -64,11 +64,12 @@ combinations. To count rows without selecting them, use the
 | `lcase($col, $alias)` | `LCASE()` | `LOWER()` | `LOWER()` |
 | `mid($col, $start, $alias, $length)` | `MID()` | `SUBSTR()` | `SUBSTRING()` |
 | `len($col, $alias)` | `LENGTH()` | `LENGTH()` | `LEN()` |
-| `format($col, $decimals, $alias)` | `FORMAT()` | `FORMAT()`¹ | `FORMAT()` |
+| `format($col, $decimals, $alias)` | `FORMAT()` | not supported¹ | `FORMAT(col, 'N2')` |
 | `round($col, $decimals, $alias)` | `FORMAT()`² | `ROUND()` | `ROUND()` |
 | `now($alias)` | `NOW()` | `NOW()` / `datetime('now')` | `GETDATE()` |
 
-¹ PostgreSQL and SQLite have no `FORMAT(number, decimals)`; use `round()` there.
+¹ PostgreSQL and SQLite have no `FORMAT(number, decimals)`, so a `LogicException` is thrown; use
+`round()` there.
 ² Kept from opis/database for identical output: MySQL's `round()` is emitted as `FORMAT()`,
 which returns a formatted string.
 

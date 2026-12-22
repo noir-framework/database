@@ -31,6 +31,8 @@ use Noirapi\Database\SQL\Interval;
 use Noirapi\Database\SQL\JsonPath;
 use Override;
 
+use function is_int;
+
 /**
  * PostgreSQL has no UCASE/LCASE/MID/LEN, DATE_ADD or INET6_ATON: those map to its own functions.
  */
@@ -38,6 +40,15 @@ class PostgreSQL extends Compiler
 {
     /** The wire protocol counts parameters in 16 bits. */
     protected int $maxParams = 65535;
+
+    /**
+     * PostgreSQL's FORMAT() is sprintf(), not number formatting.
+     */
+    #[Override]
+    protected function sqlFunctionFORMAT(SqlFunction $func): string
+    {
+        return is_int($func->format) ? $this->unsupportedFunction($func) : parent::sqlFunctionFORMAT($func);
+    }
 
     #[Override]
     protected function sqlFunctionUCASE(SqlFunction $func): string

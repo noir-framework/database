@@ -132,4 +132,15 @@ class SelectTest extends BaseClass
             ]));
         $this->assertEquals($expected, $actual);
     }
+
+    public function testEmptyOrderAndGroupListsAreIgnored(): void
+    {
+        $this->assertSame('SELECT * FROM "t"', $this->sql(fn () => $this->db->from('t')->groupBy([])->orderBy([])->select()));
+    }
+
+    public function testSelectInto(): void
+    {
+        $this->assertSame('SELECT * INTO "copy" FROM "t"', $this->sql(fn () => $this->db->from('t')->into('copy')->select()));
+        $this->assertSame('SELECT * INTO "copy" IN "other" FROM "t" LIMIT 5', $this->sql(fn () => $this->db->from('t')->limit(5)->into('copy', 'other')->select()));
+    }
 }

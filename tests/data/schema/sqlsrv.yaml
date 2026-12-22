@@ -24,3 +24,184 @@ testJson: |
   )
 testAlterTableRenameColumn: |
   EXEC sp_rename N'foo.a', N'b', 'COLUMN'
+testCreateTable: |
+  CREATE TABLE [foo](
+  
+  )
+testAddSingleColumn: |
+  CREATE TABLE [foo](
+  [a] INTEGER
+  )
+testAddMultipleColumns: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  [b] INTEGER
+  )
+testIntSizes: |
+  CREATE TABLE [foo](
+  [a] TINYINT,
+  [b] SMALLINT,
+  [c] INTEGER,
+  [d] INTEGER,
+  [e] BIGINT
+  )
+testTextSizes: |
+  CREATE TABLE [foo](
+  [a] NVARCHAR(max),
+  [b] NVARCHAR(max),
+  [c] NVARCHAR(max),
+  [d] NVARCHAR(max),
+  [e] NVARCHAR(max)
+  )
+testBinarySizes: |
+  CREATE TABLE [foo](
+  [a] VARBINARY(max),
+  [b] VARBINARY(max),
+  [c] VARBINARY(max),
+  [d] VARBINARY(max),
+  [e] VARBINARY(max)
+  )
+testColumnProperties: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  [b] FLOAT DEFAULT 0.1,
+  [c] NVARCHAR(255) NOT NULL
+  )
+testColumnConstraints: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  [b] INTEGER,
+  CONSTRAINT [foo_pk_a] PRIMARY KEY ([a]),
+  CONSTRAINT [foo_uk_b] UNIQUE ([b])
+  )
+testColumnNamedConstraints: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  [b] INTEGER,
+  CONSTRAINT [pk_a] PRIMARY KEY ([a]),
+  CONSTRAINT [uk_b] UNIQUE ([b])
+  )
+testAutoincrement: |
+  CREATE TABLE [foo](
+  [a] INTEGER IDENTITY,
+  CONSTRAINT [foo_pk_a] PRIMARY KEY ([a])
+  )
+testNamedAutoincrement: |
+  CREATE TABLE [foo](
+  [a] INTEGER IDENTITY,
+  CONSTRAINT [x] PRIMARY KEY ([a])
+  )
+testIndex: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  [b] INTEGER,
+  [c] INTEGER,
+  [d] INTEGER
+  )
+  CREATE INDEX [foo_ik_a] ON [foo]([a])
+  CREATE INDEX [x] ON [foo]([b])
+  CREATE INDEX [foo_ik_c] ON [foo]([c])
+  CREATE INDEX [y] ON [foo]([d])
+  CREATE INDEX [foo_ik_a_b] ON [foo]([a], [b])
+  CREATE INDEX [z] ON [foo]([c], [d])
+testForeignKey: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  CONSTRAINT [foo_fk_a] FOREIGN KEY ([a]) REFERENCES [bar] ([a]) ON UPDATE CASCADE ON DELETE CASCADE
+  )
+testForeignKeyMultiple: |
+  CREATE TABLE [foo](
+  [a] INTEGER,
+  [b] INTEGER,
+  CONSTRAINT [foo_fk_a_b] FOREIGN KEY ([a], [b]) REFERENCES [bar] ([a], [b]) ON UPDATE CASCADE ON DELETE CASCADE
+  )
+testAlterTableAddColumn: |
+  ALTER TABLE [foo] ADD [a] INTEGER
+testAlterTableAddMultipleColumns: |
+  ALTER TABLE [foo] ADD [a] INTEGER
+  ALTER TABLE [foo] ADD [b] INTEGER
+testAlterTableDropColumn: |
+  ALTER TABLE [foo] DROP COLUMN [a]
+testAlterTableAddDefaults: |
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'a'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ADD DEFAULT 100 FOR [a]
+testAlterTableJson: |
+  ALTER TABLE [foo] ADD [a] NVARCHAR(max)
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'b'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [b] NVARCHAR(max)
+testTableOptions: |
+  CREATE TABLE [foo](
+  [a] BIT NOT NULL DEFAULT 0,
+  [b] BIT DEFAULT 1,
+  [created_at] DATETIME NOT NULL,
+  [updated_at] DATETIME,
+  [deleted_at] DATETIME,
+  CONSTRAINT [foo_fk_a] FOREIGN KEY ([a]) REFERENCES [bar] ([a]) ON DELETE NO ACTION
+  )
+testAlterTableAddTypes: |
+  ALTER TABLE [foo] ADD [a] INTEGER NOT NULL DEFAULT 1
+  ALTER TABLE [foo] ADD [b] FLOAT
+  ALTER TABLE [foo] ADD [c] FLOAT(53)
+  ALTER TABLE [foo] ADD [d] DECIMAL (4, 2)
+  ALTER TABLE [foo] ADD [e] BIT DEFAULT 1
+  ALTER TABLE [foo] ADD [f] NVARCHAR(32)
+  ALTER TABLE [foo] ADD [g] NCHAR(2)
+  ALTER TABLE [foo] ADD [h] DATE
+  ALTER TABLE [foo] ADD [i] DATETIME
+  ALTER TABLE [foo] ADD [j] DATETIME
+  ALTER TABLE [foo] ADD [k] TIME
+  ALTER TABLE [foo] ADD [l] VARBINARY(max)
+  ALTER TABLE [foo] ADD [m] NVARCHAR(max)
+testAlterTableModifyTypes: |
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'a'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [a] BIGINT NOT NULL
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'b'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [b] FLOAT
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'c'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [c] FLOAT(53)
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'd'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [d] DECIMAL (4, 2)
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'e'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [e] BIT
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'f'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [f] NVARCHAR(32)
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'g'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [g] NCHAR(2)
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'h'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [h] DATE
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'i'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [i] DATETIME
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'j'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [j] DATETIME
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'k'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [k] TIME
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'l'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [l] VARBINARY(max)
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'm'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ALTER COLUMN [m] NVARCHAR(max)
+testAlterTableAddKeys: |
+  ALTER TABLE [foo] ADD CONSTRAINT [foo_pk_a] PRIMARY KEY ([a])
+  ALTER TABLE [foo] ADD CONSTRAINT [pk] PRIMARY KEY ([a], [b])
+  ALTER TABLE [foo] ADD CONSTRAINT [foo_uk_c] UNIQUE ([c])
+  CREATE INDEX [foo_ik_c_d] ON [foo] ([c], [d])
+  ALTER TABLE [foo] ADD CONSTRAINT [foo_fk_e] FOREIGN KEY ([e]) REFERENCES [bar]([id]) ON DELETE CASCADE ON UPDATE NO ACTION
+  ALTER TABLE [foo] ADD CONSTRAINT [fk] FOREIGN KEY ([e], [f]) REFERENCES [bar]([x], [y])
+testAlterTableDropKeys: |
+  ALTER TABLE [foo] DROP CONSTRAINT [pk]
+  ALTER TABLE [foo] DROP CONSTRAINT [uk]
+  DROP INDEX [foo].[ik]
+  ALTER TABLE [foo] DROP CONSTRAINT [fk]
+testAlterTableDefaults: |
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'a'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ADD DEFAULT 'it''s' FOR [a]
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'b'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+  ALTER TABLE [foo] ADD DEFAULT 1 FOR [b]
+  DECLARE @sql NVARCHAR(max) = (SELECT N'ALTER TABLE [foo] DROP CONSTRAINT ' + QUOTENAME(d.name) FROM sys.default_constraints d JOIN sys.columns c ON c.object_id = d.parent_object_id AND c.column_id = d.parent_column_id WHERE c.object_id = OBJECT_ID(N'[foo]') AND c.name = N'a'); IF @sql IS NOT NULL EXEC sp_executesql @sql
+testAlterTableAutoincrement: |
+  ALTER TABLE [foo] ADD [a] INTEGER IDENTITY
+testRenameTable: |
+  sp_rename [foo], [bar]
+testTruncate: |
+  TRUNCATE TABLE [foo]
+testDrop: |
+  DROP TABLE [foo]

@@ -7,7 +7,12 @@ $db->from('users')->orderBy('name')->limit(25)->offset(50)->select();
 SELECT * FROM `users` ORDER BY `name` ASC LIMIT 25 OFFSET 50
 ```
 
-`offset()` only has an effect together with `limit()`.
+`offset()` also works alone. MySQL and SQLite have no `OFFSET` without `LIMIT`, so they get a limit
+that means "all remaining rows":
+
+```sql
+SELECT * FROM `users` ORDER BY `name` ASC LIMIT 18446744073709551615 OFFSET 50
+```
 
 ## Pagination
 
@@ -38,4 +43,5 @@ SELECT * FROM (SELECT *, ROW_NUMBER() OVER (ORDER BY [name] ASC) AS opis_rownum 
     WHERE opis_rownum BETWEEN 51 AND 75
 ```
 
-With an offset, rows therefore carry an extra `opis_rownum` column on SQL Server.
+With a limit and an offset, rows therefore carry an extra `opis_rownum` column on SQL Server. An
+offset alone becomes `OFFSET 50 ROWS`.
