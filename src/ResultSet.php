@@ -60,6 +60,10 @@ class ResultSet implements IteratorAggregate
     /** @var list<mixed> */
     private array $ctorArgs = [];
 
+    /**
+     * @psalm-param PDOStatement<*> $statement
+     * @phpstan-param PDOStatement $statement
+     */
     public function __construct(protected PDOStatement $statement)
     {
     }
@@ -322,6 +326,8 @@ class ResultSet implements IteratorAggregate
 
     /**
      * @param Closure(PDOStatement): mixed $func Configures the statement directly
+     * @psalm-param Closure(PDOStatement<*>): mixed $func
+     * @phpstan-param Closure(PDOStatement): mixed $func
      */
     public function fetchCustom(Closure $func): static
     {

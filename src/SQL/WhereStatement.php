@@ -49,30 +49,33 @@ class WhereStatement
     }
 
     /**
-     *
-     * @return ($isExpr is true ? Where<$this> : ($column is Closure ? $this : Where<$this>))
+     * @return ($isExpr is true ? Where<static> : ($column is Closure ? $this : Where<static>))
      */
     public function where(string|Expression|Closure $column, bool $isExpr = false): Where|static
     {
-        return $this->addWhereCondition($column, 'AND', $isExpr);
+        $where = $this->addWhereCondition($column, 'AND', $isExpr);
+
+        return $where instanceof Where ? $where : $this;
     }
 
     /**
-     *
-     * @return ($isExpr is true ? Where<$this> : ($column is Closure ? $this : Where<$this>))
+     * @return ($isExpr is true ? Where<static> : ($column is Closure ? $this : Where<static>))
      */
     public function andWhere(string|Expression|Closure $column, bool $isExpr = false): Where|static
     {
-        return $this->addWhereCondition($column, 'AND', $isExpr);
+        $where = $this->addWhereCondition($column, 'AND', $isExpr);
+
+        return $where instanceof Where ? $where : $this;
     }
 
     /**
-     *
-     * @return ($isExpr is true ? Where<$this> : ($column is Closure ? $this : Where<$this>))
+     * @return ($isExpr is true ? Where<static> : ($column is Closure ? $this : Where<static>))
      */
     public function orWhere(string|Expression|Closure $column, bool $isExpr = false): Where|static
     {
-        return $this->addWhereCondition($column, 'OR', $isExpr);
+        $where = $this->addWhereCondition($column, 'OR', $isExpr);
+
+        return $where instanceof Where ? $where : $this;
     }
 
     /**
@@ -156,8 +159,7 @@ class WhereStatement
     }
 
     /**
-     *
-     * @return Where<$this>|$this
+     * @return ($isExpr is true ? Where<static> : ($column is Closure ? $this : Where<static>))
      */
     protected function addWhereCondition(
         string|Expression|Closure $column,
@@ -171,7 +173,7 @@ class WhereStatement
             return $this;
         }
 
-        /** @var Where<$this> $where */
+        /** @var Where<static> $where */
         $where = new Where($this, $this->sql);
         $where->init($column, $separator);
 
@@ -185,7 +187,6 @@ class WhereStatement
      */
     protected function addWhereExpression(Expression|Closure $expression, string $separator): Where
     {
-        /** @var Where<$this> $where */
         $where = new Where($this, $this->sql);
         $where->init($expression, $separator);
 

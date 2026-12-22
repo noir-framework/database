@@ -13,6 +13,7 @@ use Noirapi\Database\SQL\Interval;
 use Noirapi\Database\SQL\Join;
 use Noirapi\Database\SQL\SelectStatement;
 use Noirapi\Database\SQL\Subquery;
+use PDOException;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use stdClass;
@@ -47,6 +48,29 @@ final class SqliteTest extends TestCase
         foreach ([[1, 10.5], [1, 20.0], [3, 7.25]] as [$user, $total]) {
             $this->db->insert(['user_id' => $user, 'total' => $total])->into('orders');
         }
+    }
+
+    public function testFailingInitCommandDoesNotLeaveAHalfInitialisedConnection(): void
+    {
+        $connection = new Connection('sqlite::memory:');
+        $connection->initCommand('CREATE TABLE a (id INTEGER)')->initCommand('BROKEN SQL');
+
+        foreach (['first', 'second'] as $attempt) {
+            try {
+                $connection->getPDO();
+                $this->fail('The ' . $attempt . ' attempt must report the broken init command');
+            } catch (PDOException $e) {
+                $this->assertStringContainsString('BROKEN SQL', $e->getMessage());
+            }
+        }
+    }
+
+    public function testInitCommandsRunOnConnect(): void
+    {
+        $connection = new Connection('sqlite::memory:');
+        $connection->initCommand('CREATE TABLE a (id INTEGER)')->initCommand('INSERT INTO a VALUES (?)', [7]);
+
+        $this->assertSame(7, $connection->column('SELECT id FROM a'));
     }
 
     public function testSchemaIntrospection(): void

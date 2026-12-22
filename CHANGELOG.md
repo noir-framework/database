@@ -2,6 +2,18 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- When an `initCommand()` fails, the connection is dropped, so the next query connects again and
+  reports the same error; before, it continued on a connection with the remaining commands skipped
+
+### Changed
+
+- Docblock types for Psalm 7.47: `where()`, `andWhere()` and `orWhere()` return `Where<static>`, and
+  `PDOStatement` carries its type argument
+
 ## v5.0.0 - 2026-09-28
 
 First stable release; no code changes since v5.0.0-beta4. Require `"noirapi/database": "^5.0"`

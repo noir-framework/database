@@ -53,7 +53,8 @@ use function version_compare;
 /**
  * Lazily connected PDO wrapper that picks the SQL and schema compilers for its driver.
  *
- * @psalm-type Prepared = array{query: string, params: list<mixed>, statement: PDOStatement}
+ * @psalm-type Prepared = array{query: string, params: list<mixed>, statement: PDOStatement<*>}
+ * @phpstan-type Prepared = array{query: string, params: list<mixed>, statement: PDOStatement}
  * @psalm-type LogEntry = array{query: string, time?: float}
  *
  * @phpstan-consistent-constructor
@@ -293,6 +294,7 @@ class Connection
     public function getDriver(): string
     {
         if ($this->driver === null) {
+            /** @var mixed $driver */
             $driver = $this->getPDO()->getAttribute(PDO::ATTR_DRIVER_NAME);
             $this->driver = is_string($driver) ? $driver : '';
         }
@@ -318,14 +320,25 @@ class Connection
      */
     public function getPDO(): PDO
     {
-        if ($this->pdo === null) {
-            $this->pdo = new PDO((string) $this->dsn, $this->username, $this->password, $this->options);
+        if ($this->pdo !== null) {
+            return $this->pdo;
+        }
+
+        $pdo = new PDO((string) $this->dsn, $this->username, $this->password, $this->options);
+        $this->pdo = $pdo;
+        try {
             foreach ($this->commands as $command) {
                 $this->command($command['sql'], $command['params']);
             }
+        } catch (Throwable $e) {
+            // the next call must connect again instead of using a half-initialised connection
+            $this->pdo = null;
+
+            throw $e;
         }
 
-        return $this->pdo;
+        // a command that reconnects replaces the connection
+        return $this->pdo ?? $pdo;
     }
 
     /**
@@ -333,18 +346,22 @@ class Connection
      */
     public function getCompiler(): SQL\Compiler
     {
-        if ($this->compiler === null) {
-            $driver = $this->getDriver();
-            $this->assertDriverSupported($driver);
-            $dialect = self::SQL_DIALECTS[$driver] ?? SQL\Compiler::class;
-            $this->compiler = new $dialect();
-            $this->compiler->setOptions($this->compilerOptions);
-            if ($this->compiler instanceof SQL\Compiler\MySQL && $this->supportsRowAlias()) {
-                $this->compiler->useRowAlias();
-            }
+        if ($this->compiler !== null) {
+            return $this->compiler;
         }
 
-        return $this->compiler;
+        $driver = $this->getDriver();
+        $this->assertDriverSupported($driver);
+        $dialect = self::SQL_DIALECTS[$driver] ?? SQL\Compiler::class;
+        $compiler = new $dialect();
+        $compiler->setOptions($this->compilerOptions);
+        // stored first: asking for the server version can connect, and logging that needs a compiler
+        $this->compiler = $compiler;
+        if ($compiler instanceof SQL\Compiler\MySQL && $this->supportsRowAlias()) {
+            $compiler->useRowAlias();
+        }
+
+        return $compiler;
     }
 
     /**
@@ -710,6 +727,8 @@ class Connection
 
     /**
      * @param list<mixed> $values
+     * @psalm-param PDOStatement<*> $statement
+     * @phpstan-param PDOStatement $statement
      */
     protected function bindValues(PDOStatement $statement, array $values): void
     {

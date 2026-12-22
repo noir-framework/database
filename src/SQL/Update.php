@@ -98,6 +98,7 @@ class Update extends UpdateStatement
         }
 
         $values = [];
+        /** @var mixed $amount */
         foreach ($columns as $key => $amount) {
             if (is_int($key)) {
                 if (!is_string($amount)) {
