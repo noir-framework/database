@@ -255,7 +255,7 @@ abstract class ServerScenarios extends TestCase
             $table->double('c_double');
             $table->decimal('c_decimal', 10, 2);
             $table->boolean('c_true')->notNull()->defaultValue(true);
-            $table->boolean('c_false')->defaultValue(false);
+            $table->boolean('c_false')->notNull()->defaultValue(false);
             $table->string('c_string', 20)->defaultValue("it's");
             $table->fixed('c_fixed', 4);
             $table->text('c_text');

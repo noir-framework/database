@@ -77,7 +77,7 @@ needed either: the result is typed as `User|false`.
 | `having()` together with `orderBy()` | `... ORDER BY ... HAVING ...` (syntax error) | `... HAVING ... ORDER BY ...` |
 | `alter()` with `foreign()->onDelete()` / `onUpdate()` | actions ignored | actions emitted |
 | `alter()` with `to*()` on PostgreSQL / SQL Server | `MODIFY COLUMN` (syntax error) | `ALTER COLUMN`; the old default is dropped, as on MySQL |
-| `alter()` on SQL Server: new columns, column defaults | MySQL syntax (syntax error) | `ADD [col]`, `ADD DEFAULT ... FOR`, `DROP CONSTRAINT` |
+| `alter()` on SQL Server: new columns, column defaults | MySQL syntax (syntax error) | `ADD [col]` (a default also fills existing rows), `ADD DEFAULT ... FOR`, `DROP CONSTRAINT` |
 | `RESTRICT` foreign keys on SQL Server | `RESTRICT` (syntax error) | `NO ACTION` |
 | Boolean defaults on PostgreSQL | `DEFAULT 1` (type error) | `DEFAULT TRUE` |
 | `truncate()`, `dropIndex()`, `dropUnique()` on SQLite | invalid there | `DELETE FROM`, `DROP INDEX` |

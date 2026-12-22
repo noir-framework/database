@@ -163,10 +163,16 @@ class SQLServer extends Compiler
         return $commands;
     }
 
+    /**
+     * WITH VALUES gives existing rows the default of a nullable column, as other databases do.
+     */
     #[Override]
     protected function handleAddColumn(AlterTable $table, AlterCommand $command): string
     {
-        return $this->alterTable($table) . ' ADD ' . $this->handleColumns([$command->column()]);
+        $column = $command->column();
+
+        return $this->alterTable($table) . ' ADD ' . $this->handleColumns([$column])
+            . ($column->isNullable() && $column->getDefault() !== null ? ' WITH VALUES' : '');
     }
 
     #[Override]
