@@ -2,7 +2,11 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
-## Unreleased
+## v5.0.1 - 2026-12-22
+
+Bug fixes only. Most of them change SQL that a database rejected; see the behaviour table in UPGRADE.md.
+Foreign keys added earlier through `alter()` have no `ON DELETE` / `ON UPDATE` action in the database:
+drop and add them again if they need one.
 
 ### Fixed
 
