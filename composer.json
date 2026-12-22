@@ -90,7 +90,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-5.x": "5.0.x-dev"
+            "dev-master": "5.0.x-dev"
         }
     },
     "suggest": {

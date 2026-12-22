@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`noirapi/database` is a fork of `opis/database` 4.x: a PDO wrapper with a fluent query builder and a schema builder. It targets PHP ^8.4. The GitHub repo is `noir-framework/database`, whose default branch is `master`. Pull requests target `master`; `5.x` is kept at the same commit, so fast-forward it after each merge. Existing applications written against opis/database use it, so the **public API must stay source-compatible with opis/database**: never rename public classes, methods or parameters, because apps may use named arguments. Old `Opis\Database\*` names resolve through `opis-aliases.php`, a lazy `class_alias` that raises a silenced `E_USER_DEPRECATED`. The aliases are planned for removal in 6.0.
+`noirapi/database` is a fork of `opis/database` 4.x: a PDO wrapper with a fluent query builder and a schema builder. It targets PHP ^8.4. The GitHub repo is `noir-framework/database`, and all work happens on `master`. Existing applications written against opis/database use it, so the **public API must stay source-compatible with opis/database**: never rename public classes, methods or parameters, because apps may use named arguments. Old `Opis\Database\*` names resolve through `opis-aliases.php`, a lazy `class_alias` that raises a silenced `E_USER_DEPRECATED`. The aliases are planned for removal in 6.0.
 
 Supported dialects are MySQL, PostgreSQL, SQLite and SQL Server. Oracle, Firebird, DB2 and NuoDB were removed deliberately; `Connection` throws for those drivers. The dialects that matter most in practice are MySQL/MariaDB (`mysql:` DSNs), SQL Server through `dblib`, and SQLite (tests).
 
