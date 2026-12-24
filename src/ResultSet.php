@@ -84,7 +84,7 @@ class ResultSet implements IteratorAggregate
     /**
      * @param callable|null $callable Called with each row's columns as arguments (PDO::FETCH_FUNC)
      *
-     * @return ($callable is null ? ($fetchStyle is 0 ? list<TRow> : array<mixed>) : list<mixed>)
+     * @return ($fetchStyle is 0 ? ($callable is null ? list<TRow> : list<mixed>) : array<mixed>)
      */
     public function all(?callable $callable = null, int $fetchStyle = 0): array
     {
