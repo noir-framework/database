@@ -85,6 +85,7 @@ needed either: the result is typed as `User|false`.
 | `round()` in a `select()` callback on PostgreSQL / SQLite / SQL Server | `FORMAT()` (error or wrong value) | `ROUND()` |
 | `format($col, $decimals)` | SQL Server: error; PostgreSQL / SQLite: error or wrong value | SQL Server: `FORMAT(col, 'N2')`; PostgreSQL / SQLite: `LogicException` |
 | `orderBy([])` | empty `ORDER BY` (syntax error) | ignored |
+| `PDOException` message of a failing query (since 5.1) | ends with the SQL and its values | ends with the SQL and `?` placeholders; `Connection::valuesInErrors()` shows the values |
 | Failing `initCommand()` | next query runs on the half-initialised connection | connects again and reports the error again |
 | SQL Server `double()` column | `DOUBLE` (invalid) | `FLOAT(53)` |
 | `in([])` / `notIn([])` | `IN ()` (syntax error) | `1 = 0` / `1 = 1` |

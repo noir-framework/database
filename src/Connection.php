@@ -128,6 +128,9 @@ class Connection
 
     protected bool $throwTransactionExceptions = false;
 
+    /** Inline the parameters into the SQL that error messages end with. */
+    protected bool $valuesInErrors = false;
+
     public function __construct(
         protected ?string $dsn = null,
         protected ?string $username = null,
@@ -218,6 +221,18 @@ class Connection
     public function throwTransactionExceptions(bool $value = true): static
     {
         $this->throwTransactionExceptions = $value;
+
+        return $this;
+    }
+
+    /**
+     * Show the parameters in the SQL that error messages end with, instead of `?`. For local
+     * debugging only: error messages reach logs and error pages, and the values can be passwords,
+     * tokens or personal data.
+     */
+    public function valuesInErrors(bool $value = true): static
+    {
+        $this->valuesInErrors = $value;
 
         return $this;
     }
@@ -580,7 +595,7 @@ class Connection
     }
 
     /**
-     * Inlines the parameters into the query, for logging and error messages only.
+     * Inlines the parameters into the query, for the query log and valuesInErrors() only.
      *
      * @param list<mixed> $params
      */
@@ -690,14 +705,16 @@ class Connection
 
     /**
      * The driver's exception with the query appended to its message, keeping its errorInfo
-     * (driver error codes such as 1062) and chaining the original.
+     * (driver error codes such as 1062) and chaining the original. The query keeps its `?`
+     * placeholders unless valuesInErrors() is on.
      *
      * @param list<mixed> $params
      */
     private function withQuery(PDOException $exception, string $query, array $params): PDOException
     {
+        $sql = $this->valuesInErrors ? $this->replaceParams($query, $params) : $query;
         $wrapped = new PDOException(
-            $exception->getMessage() . ' [ ' . $this->replaceParams($query, $params) . ' ] ',
+            $exception->getMessage() . ' [ ' . $sql . ' ] ',
             (int) $exception->getCode(),
             $exception,
         );

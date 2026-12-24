@@ -2,6 +2,19 @@
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+### Security
+
+- The message of a failing query's `PDOException` no longer contains the query's parameters, which
+  could be passwords, tokens or personal data and ended up in logs and on error pages. The SQL in it
+  has `?` placeholders instead. The database's own text is unchanged and can still quote a value, for
+  example MySQL's `Duplicate entry '...'`; see "Errors" in docs/connections.md
+
+### Added
+
+- `Connection::valuesInErrors()` shows the parameters in error messages again, for local debugging
+
 ## v5.0.1 - 2026-12-22
 
 Bug fixes only. Most of them change SQL that a database rejected; see the behaviour table in UPGRADE.md.
