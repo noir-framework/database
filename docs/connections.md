@@ -89,9 +89,8 @@ $connection->onQuery(function (string $sql, array $params, float $seconds) use (
 
 ## Errors
 
-A failing statement throws a `PDOException` whose message ends with the SQL and its
-parameters inlined. The driver's `errorInfo` is kept, and the original exception is available
-as `getPrevious()`:
+A failing statement throws a `PDOException` whose message ends with the SQL. The driver's
+`errorInfo` is kept, and the original exception is available as `getPrevious()`:
 
 ```php
 try {
@@ -102,6 +101,25 @@ try {
     }
 }
 ```
+
+The SQL in the message has `?` where the parameters were, because error messages end up in logs
+and on error pages, and the parameters can be passwords, tokens or personal data. To see them
+while debugging on your own machine:
+
+```php
+$connection->valuesInErrors();   // ... [ SELECT * FROM users WHERE id = 5 ]
+```
+
+A message can still contain data that this library did not add:
+
+- The database's own text, which is kept as it is. MySQL, for example, reports
+  `Duplicate entry 'ann@example.com' for key 'email'`.
+- Values written into the SQL itself, as in `query("... WHERE id = $id")`, and those of
+  `Schema::createView()`, which cannot use parameters.
+- The arguments in a stack trace. Set `zend.exception_ignore_args = On` in production, as
+  `php.ini-production` does.
+
+So never show a database error's message to visitors.
 
 ## Long-running processes
 

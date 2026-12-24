@@ -324,6 +324,7 @@ final class MySqlTest extends TestCase
             $this->assertSame(1062, $e->errorInfo[1] ?? null);
             $this->assertInstanceOf(PDOException::class, $e->getPrevious());
             $this->assertStringContainsString("[ INSERT INTO `t_users`", $e->getMessage());
+            $this->assertStringContainsString('VALUES (?, ?) ]', $e->getMessage());
         }
     }
 

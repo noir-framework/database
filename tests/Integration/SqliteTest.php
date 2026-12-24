@@ -65,6 +65,36 @@ final class SqliteTest extends TestCase
         }
     }
 
+    public function testErrorsDoNotContainTheValues(): void
+    {
+        $connection = $this->db->getConnection();
+        $failures = [
+            'prepare' => fn (): mixed => $connection->query('SELECT * FROM missing WHERE token = ?', ['s3cret-token']),
+            'execute' => fn (): mixed => $this->db->insert(['id' => 1, 'name' => 's3cret-token'])->into('users'),
+            'init command' => static fn (): mixed => (new Connection('sqlite::memory:'))
+                ->initCommand('INSERT INTO missing VALUES (?)', ['s3cret-token'])->getPDO(),
+        ];
+
+        foreach ($failures as $where => $failure) {
+            $e = $this->failureOf($failure);
+            $this->assertStringNotContainsString('s3cret-token', (string) $e, $where);
+            $this->assertMatchesRegularExpression('/ \[ (SELECT|INSERT) .*\?.* ] $/', $e->getMessage(), $where);
+            $this->assertInstanceOf(PDOException::class, $e->getPrevious(), $where);
+        }
+    }
+
+    public function testValuesInErrorsShowsTheValuesUntilSwitchedOff(): void
+    {
+        $connection = $this->db->getConnection();
+        $failure = static fn (): mixed => $connection->query('SELECT * FROM missing WHERE a = ? AND b = ?', ['x', 7]);
+
+        $connection->valuesInErrors();
+        $this->assertStringEndsWith(" [ SELECT * FROM missing WHERE a = 'x' AND b = 7 ] ", $this->failureOf($failure)->getMessage());
+
+        $connection->valuesInErrors(false);
+        $this->assertStringEndsWith(' [ SELECT * FROM missing WHERE a = ? AND b = ? ] ', $this->failureOf($failure)->getMessage());
+    }
+
     public function testInitCommandsRunOnConnect(): void
     {
         $connection = new Connection('sqlite::memory:');
@@ -647,5 +677,19 @@ final class SqliteTest extends TestCase
         $this->assertSame([[3], [1]], $rows);
         $this->assertSame([['Bob'], ['Cid']], $this->db->from('users')->orderBy('id')->offset(1)->select(['name'])->fetchNum()->all());
         $this->assertSame(10.5, $this->db->from('orders')->orderBy('id')->select(static fn (\Noirapi\Database\SQL\ColumnExpression $c) => $c->round('total', 1))->column());
+    }
+
+    /**
+     * @param callable(): mixed $callback
+     */
+    private function failureOf(callable $callback): PDOException
+    {
+        try {
+            $callback();
+        } catch (PDOException $e) {
+            return $e;
+        }
+
+        $this->fail('A PDOException was expected');
     }
 }
